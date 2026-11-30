@@ -464,8 +464,8 @@ export default {
       }).then((response) => {
         this.reloadingTable = true;
         HelperModule.flashAlertMsg(response.data.flash, 'success');
-      }).catch(() => {
-        HelperModule.flashAlertMsg(I18n.t('general.error'), 'danger');
+      }).catch((error) => {
+        HelperModule.flashAlertMsg(error.response?.data?.error || I18n.t('general.error'), 'danger');
       });
     },
     async deleteRows(_e, rows) {
