@@ -3104,6 +3104,8 @@ en:
     restore_records:
       success_flash: "Successfully restored items in inventory <strong>%{repository}</strong>"
       unsuccess_flash: "Unsuccessfully restored items in inventory <strong>%{repository}</strong>"
+      name_not_unique: "Item can't be restored. An item with the same name already exists in this inventory, and item names must be unique."
+      columns_not_unique: "Item can't be restored. Its values in %{columns} already exist in this inventory, and these columns require unique values."
     multiple_share_service:
       unable_to_share: "Unable to share %{repository} inventory with %{team} workspace."
       unable_to_unshare: "Unable to unshare %{repository} inventory with %{team} workspace."

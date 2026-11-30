@@ -43,6 +43,15 @@ module RepositoryRows
       ids.uniq - [row.id]
     end
 
+    def restore_conflicts(rows)
+      return { name: false, columns: [] } unless @repository.is_a?(Repository)
+
+      {
+        name: @repository.enforce_unique_item_names? && name_restore_conflict?(rows),
+        columns: unique_text_columns.select { |column| text_restore_conflict?(rows, column) }
+      }
+    end
+
     private
 
     def unique_text_columns
@@ -66,6 +75,30 @@ module RepositoryRows
                           .where(repository_cells: { repository_column_id: column.id })
                           .select(:id, "#{key} AS match_key")
       duplicated_ids(rows)
+    end
+
+    def name_restore_conflict?(rows)
+      key = match_key('repository_rows.name', @repository.unique_item_names_case_sensitive?)
+      restored_keys = rows.reorder(nil).pluck(Arel.sql(key))
+      keys_conflict?(restored_keys, @repository.repository_rows.active.where.not(id: rows.select(:id)), key)
+    end
+
+    def text_restore_conflict?(rows, column)
+      key = match_key('repository_text_values.data', column.unique_case_sensitive?)
+      text_rows = RepositoryRow.joins(:repository_cells)
+                               .joins(TEXT_VALUES_JOIN)
+                               .where(repository_rows: { repository_id: @repository.id })
+                               .where(repository_cells: { repository_column_id: column.id })
+      restored_keys = text_rows.where(id: rows.select(:id)).pluck(Arel.sql(key))
+      keys_conflict?(restored_keys, text_rows.active.where.not(id: rows.select(:id)), key)
+    end
+
+    def keys_conflict?(restored_keys, other_rows, key)
+      restored_keys = restored_keys.compact_blank
+      return false if restored_keys.empty?
+      return true if restored_keys.uniq.size != restored_keys.size
+
+      other_rows.exists?(["#{key} IN (?)", restored_keys])
     end
 
     def ids_with_same_value(rows, column_sql, value, case_sensitive)
