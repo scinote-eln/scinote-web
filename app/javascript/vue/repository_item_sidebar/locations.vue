@@ -16,7 +16,11 @@
         <div class="flex gap-2 mb-3 items-center">
           <Breadcrumbs :breadcrumbs="location.breadcrumbs" :readOnly="!location.readable" />
           <i v-if="permissions.can_manage && location.metadata.display_type !== 'grid'"
+                 role="button"
+                 tabindex="0"
                  @click="unassignRow(location.id, location.positions[0].id)"
+                 @keydown.enter.prevent="unassignRow(location.id, location.positions[0].id)"
+                 @keydown.space.prevent="unassignRow(location.id, location.positions[0].id)"
                  class="sn-icon sn-icon-unlink-italic-s cursor-pointer ml-auto"></i>
         </div>
         <div v-if="location.metadata.display_type === 'grid'" class="flex items-center gap-2 flex-wrap">
@@ -24,7 +28,11 @@
             <div v-if="position.metadata.position" class="flex items-center font-sm gap-1 uppercase bg-sn-grey-300 rounded pl-1.5 pr-2">
               {{ formatPosition(position.metadata.position) }}
               <i v-if="permissions.can_manage"
+                 role="button"
+                 tabindex="0"
                  @click="unassignRow(location.id, position.id)"
+                 @keydown.enter.prevent="unassignRow(location.id, position.id)"
+                 @keydown.space.prevent="unassignRow(location.id, position.id)"
                  class="sn-icon sn-icon-unlink-italic-s cursor-pointer"></i>
             </div>
           </div>

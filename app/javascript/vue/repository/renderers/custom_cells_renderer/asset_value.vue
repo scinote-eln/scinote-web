@@ -16,8 +16,13 @@
         >
           {{ params.value.value.file_name }}
         </a>
-        <div class="opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto flex right-0 h-10 w-6 shrink-0 items-center justify-center cursor-pointer"
-             @click="deleteFile">
+        <div class="opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto flex right-0 h-10 w-6 shrink-0 items-center justify-center cursor-pointer"
+             :title="i18n.t('repositories.modal_delete_asset_value.delete')"
+             :role="params.inSidebar ? 'button' : null"
+             :tabindex="params.inSidebar ? 0 : null"
+             @click="deleteFile"
+             @keydown.enter.prevent.stop="deleteFile"
+             @keydown.space.prevent.stop="deleteFile">
           <i class="sn-icon sn-icon-delete"></i>
         </div>
       </div>
@@ -30,7 +35,11 @@
         <div class="text-sn-grey cursor-pointer"
              :class="addFileClass"
              data-e2e="e2e-BT-itemCard-assetAddFile"
-             @click="addFile">
+             :role="params.inSidebar ? 'button' : null"
+             :tabindex="params.inSidebar ? 0 : null"
+             @click="addFile"
+             @keydown.enter.prevent.stop="addFile"
+             @keydown.space.prevent.stop="addFile">
           {{ i18n.t('repositories.table.assets.add_file') }}
         </div>
         <input type="file" ref="fileSelector" class="hidden" @change="uploadFile" @cancel="touch" />

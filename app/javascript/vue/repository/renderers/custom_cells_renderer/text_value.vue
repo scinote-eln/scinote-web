@@ -14,9 +14,14 @@
             {{ textValue }}
           </span>
           <div v-if="canManage"
-               class="tw-hidden group-hover:block shrink-0 cursor-pointer"
+               class="shrink-0 cursor-pointer"
+               :class="{ 'tw-hidden group-hover:block': !params.inSidebar }"
                :title="i18n.t('general.edit')"
-               @click.stop="showTextCellModal">
+               :role="params.inSidebar ? 'button' : null"
+               :tabindex="params.inSidebar ? 0 : null"
+               @click.stop="showTextCellModal"
+               @keydown.enter.prevent.stop="showTextCellModal"
+               @keydown.space.prevent.stop="showTextCellModal">
             <i class="sn-icon sn-icon-edit"></i>
           </div>
         </template>

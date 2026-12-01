@@ -12,7 +12,11 @@
         <a
           v-if="permissions.can_connect_rows"
           class="relationships-add-link btn-text-link font-normal"
+          role="button"
+          tabindex="0"
           @click="handleOpenAddRelationshipsModal($event, 'parent')"
+          @keydown.enter.prevent="handleOpenAddRelationshipsModal($event, 'parent')"
+          @keydown.space.prevent="handleOpenAddRelationshipsModal($event, 'parent')"
           data-e2e="e2e-BT-itemCard-addParent"
           >
           {{ i18n.t('repositories.item_card.add_relationship_button_text') }}
@@ -61,7 +65,11 @@
         <a
           v-if="permissions.can_connect_rows"
           class="relationships-add-link btn-text-link font-normal"
+          role="button"
+          tabindex="0"
           @click="handleOpenAddRelationshipsModal($event, 'child')"
+          @keydown.enter.prevent="handleOpenAddRelationshipsModal($event, 'child')"
+          @keydown.space.prevent="handleOpenAddRelationshipsModal($event, 'child')"
           data-e2e="e2e-BT-itemCard-addChild"
           >
           {{ i18n.t('repositories.item_card.add_relationship_button_text') }}

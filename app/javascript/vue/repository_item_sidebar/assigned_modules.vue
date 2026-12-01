@@ -12,7 +12,13 @@
       }) }}
       <a v-if="!rowArchived"
         class="btn-text-link font-normal" :class="{ disabled: assignToCurrentTask?.disabled }"
-        @click="handleAssignClick" data-e2e="e2e-TL-repoItemSB-assignToTask">
+        role="button"
+        :tabindex="assignToCurrentTask?.disabled ? -1 : 0"
+        :aria-disabled="assignToCurrentTask?.disabled ? 'true' : null"
+        @click="handleAssignClick"
+        @keydown.enter.prevent="handleAssignClick"
+        @keydown.space.prevent="handleAssignClick"
+        data-e2e="e2e-TL-repoItemSB-assignToTask">
         {{ i18n.t('repositories.item_card.assigned.assign') }}
       </a>
     </div>

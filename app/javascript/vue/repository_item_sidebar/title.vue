@@ -2,6 +2,7 @@
   <inline-edit v-if="editable" class="item-name my-auto text-xl font-semibold" :value="name" :characterLimit="255"
     :characterMinLimit="0" :allowBlank="false" :smartAnnotation="false"
     :preventLeavingUntilFilled="true"
+    :focusable="true"
     :errorMessage="error"
     :attributeName="`${i18n.t('repositories.item_card.header_title')}`" :singleLine="true"
     @editingEnabled="editingName = true" @editingDisabled="onEditingDisabled" @update="updateName"></inline-edit>

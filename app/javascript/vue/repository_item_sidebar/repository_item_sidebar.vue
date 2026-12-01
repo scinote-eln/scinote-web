@@ -1,11 +1,11 @@
 <template>
+  <div v-if="isShowing" class="fixed inset-0" @click="toggleShowHideSidebar(null)"></div>
   <transition enter-from-class="translate-x-full w-0"
               enter-active-class="transition-all ease-sharp duration-[588ms]"
               leave-active-class="transition-all ease-sharp duration-[588ms]"
-              leave-to-class="translate-x-full w-0"
-              v-click-outside="handleOutsideClick">
-    <div ref="wrapper" v-show="isShowing" id="repository-item-sidebar-wrapper"
-      class='items-sidebar-wrapper bg-white gap-2.5 self-stretch rounded-tl-4 rounded-bl-4 sn-shadow-menu-lg h-full w-[565px]'>
+              leave-to-class="translate-x-full w-0">
+    <div ref="wrapper" v-show="isShowing" id="repository-item-sidebar-wrapper" tabindex="-1"
+      class='items-sidebar-wrapper relative outline-none bg-white gap-2.5 self-stretch rounded-tl-4 rounded-bl-4 sn-shadow-menu-lg h-full w-[565px]'>
 
       <NewItem v-if="newItemRepositoryId" ref="newItem" :key="newItemKey"
         :repositoryId="newItemRepositoryId"
@@ -206,7 +206,6 @@
 <script>
 /* global I18n HelperModule */
 
-import { vOnClickOutside } from '@vueuse/components';
 import InlineEdit from '../shared/inline_edit.vue';
 import ScrollSpy from './scroll_spy.vue';
 import SidebarCellRenderer from './sidebar_cell_renderer.vue';
@@ -304,9 +303,6 @@ export default {
     'inline-edit': InlineEdit,
     'scroll-spy': ScrollSpy
   },
-  directives: {
-    'click-outside': vOnClickOutside
-  },
   data() {
     return {
       currentItemUrl: null,
@@ -367,6 +363,18 @@ export default {
       return false;
     }
   },
+  watch: {
+    isShowing(value) {
+      if (!value) return;
+
+      this.$nextTick(() => {
+        const { wrapper } = this.$refs;
+        if (wrapper && !wrapper.contains(document.activeElement)) {
+          wrapper.focus({ preventScroll: true });
+        }
+      });
+    }
+  },
   beforeUnmount() {
     delete window.repositoryItemSidebarComponent;
   },
@@ -376,30 +384,6 @@ export default {
         (!this.repository.is_snapshot || item.showInSnapshot)
         && (!item.onlyWithMandatoryColumns || this.mandatoryColumnDefs.length > 0)
       ));
-    },
-    handleOutsideClick(event) {
-      if (!this.isShowing) return;
-
-      const allowedSelectors = [
-        'a',
-        '.modal',
-        '.dp--instance-calendar',
-        '.dp--outer-menu-wrap',
-        '.label-printing-progress-modal',
-        '.atwho-view',
-        '.sn-select-dropdown',
-        '.dp--action-button'
-      ];
-
-      const excludeSelectors = ['#myModuleRepositoryFullViewModal'];
-
-      const isOutsideSidebar = !event.target.closest('#repository-item-sidebar-wrapper');
-      const isAllowedClick = !allowedSelectors.some((selector) => event.target.closest(selector));
-      const isExcludedClick = excludeSelectors.some((selector) => event.target.closest(selector));
-
-      if (isOutsideSidebar && (isAllowedClick || isExcludedClick)) {
-        this.toggleShowHideSidebar(null);
-      }
     },
     async toggleShowHideSidebar(repositoryRowUrl, myModuleId = null, initialSectionId = null) {
       if (this.newItemRepositoryId) {
