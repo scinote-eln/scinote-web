@@ -13,7 +13,7 @@ class Users::RegistrationsController < Devise::RegistrationsController
     user = User.find_by(id: params[:id]) || current_user
     style = params[:style].to_sym || :icon_small
 
-    return redirect_to(user.avatar_url(style)) if user.avatar&.attached?
+    return redirect_to(user.avatar_url(style)) if user&.avatar_variable?
     return redirect_to(default_avatar_path(style)) unless user && user_signed_in?
 
     # Opened directly, the SVG renders as a page on our domain, so block all active content.
