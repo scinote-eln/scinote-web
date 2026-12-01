@@ -7,7 +7,7 @@ class CalendarEventsController < ApplicationController
   before_action :load_calendar_event, except: %i(index create)
   before_action :check_read_permission, only: :show
   before_action :check_manage_permission, except: %i(index show create)
-  before_action :check_create_permission, only: :create
+  before_action :check_subject_permission, only: %i(create update)
 
   def index
     load_calendar_events!
@@ -142,7 +142,7 @@ class CalendarEventsController < ApplicationController
     end
   end
 
-  def check_create_permission
+  def check_subject_permission
     case @subject
     when RepositoryRow
       render_403 unless can_create_equipment_bookings?(@subject.repository)
