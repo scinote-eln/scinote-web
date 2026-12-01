@@ -3048,6 +3048,7 @@ en:
         one: "<b>1 item</b> has duplicated values."
         other: "<b>%{count} items</b> have duplicated values."
       show_duplicates: "Show duplicates"
+    archived_columns_locked_tooltip: "Columns can be managed in the Active state."
     enforce_table_state:
       title: "Enforce your column layout"
       description: "Everyone in this inventory sees your column visibility, order, and pinning. Others can’t change them, and your future updates apply to them too."

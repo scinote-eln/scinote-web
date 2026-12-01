@@ -1,7 +1,7 @@
 <template>
   <div class="h-full">
     <DataTable
-      v-if="repositoryColumnsDef.length > 0 || (archived && currentViewMode == 'active')"
+      v-if="activeTableStateLoaded && (repositoryColumnsDef.length > 0 || (archived && currentViewMode == 'active'))"
       :columnDefs="repositoryColumnsDef"
       :tableId="'repository_table_' + repositoryId"
       :dataUrl="dataSource"
@@ -18,8 +18,9 @@
       :currentViewMode="currentViewMode"
       :customManageColumnsModal="ManageColumnsModal"
       :manageColumnsModalProps="manageColumnsModalProps"
-      :manageColumnsDisabledTooltip="i18n.t('repositories.enforce_table_state.locked_tooltip')"
+      :manageColumnsDisabledTooltip="manageColumnsDisabledTooltip"
       :defaultTableState="defaultTableState"
+      :skipSaveTableState="isArchivedView"
       :tableStatePermissions="tableStatePermissions"
       @reloadColumns="legacyReloadTableComponent"
       @tableStateSaved="onTableStateSaved"
@@ -126,7 +127,8 @@ import CreateEventModal from '../equipment_bookings/manage_modal.vue';
 import RepositoryFilters from './filters.vue'
 import DuplicatesBanner from './duplicates_banner.vue';
 import ManageColumnsModal from './modals/manage_columns.vue';
-import { FULL_TABLE_STATE_PERMISSIONS } from '../shared/datatable/table_state.js';
+import { buildTableState, FULL_TABLE_STATE_PERMISSIONS } from '../shared/datatable/table_state.js';
+import { archivedTableState } from './archived_table_state.js';
 import ConfirmationModal from '../shared/confirmation_modal.vue';
 
 import {
@@ -141,7 +143,8 @@ import {
   repository_archive_records_path,
   repository_restore_records_path,
   repository_delete_records_path,
-  update_table_state_repository_path
+  update_table_state_repository_path,
+  user_setting_path
 } from '../../routes.js';
 
 export default {
@@ -190,12 +193,15 @@ export default {
     currentPageRows: [],
     activeFilter: [],
     filtersResetKey: 0,
-    showDuplicates: false
+    showDuplicates: false,
+    activeTableState: null,
+    activeTableStateLoaded: false
   }),
   created() {
     window.repositoryTable = this;
     this.showDuplicates = this.showDuplicatesBanner && this.readShowDuplicates();
     if (this.duplicatedItemsCount === 0) this.storeShowDuplicates(false);
+    this.loadActiveTableState();
     this.loadRepository();
   },
   beforeUnmount() {
@@ -223,12 +229,15 @@ export default {
     enforceTableState() {
       return !!this.repositoryVersion?.attributes?.enforce_table_state;
     },
-    defaultTableState() {
+    isArchivedView() {
+      return this.currentViewMode === 'archived';
+    },
+    enforcedTableState() {
       if (!this.enforceTableState) return null;
 
       return this.repositoryVersion?.attributes?.default_table_state || null;
     },
-    tableStatePermissions() {
+    activeViewPermissions() {
       if (!this.enforceTableState || this.canEnforceTableState) return { ...FULL_TABLE_STATE_PERMISSIONS };
 
       return {
@@ -237,6 +246,25 @@ export default {
         columnsOrder: false,
         columnsPinning: false
       };
+    },
+    defaultTableState() {
+      if (!this.isArchivedView) return this.enforcedTableState;
+      return archivedTableState(buildTableState(this.enforcedTableState, this.activeTableState, this.activeViewPermissions));
+    },
+    tableStatePermissions() {
+      if (!this.isArchivedView) return this.activeViewPermissions;
+
+      return {
+        ...FULL_TABLE_STATE_PERMISSIONS,
+        columnsVisibility: false,
+        columnsOrder: false,
+        columnsPinning: false
+      };
+    },
+    manageColumnsDisabledTooltip() {
+      if (this.isArchivedView) return this.i18n.t('repositories.archived_columns_locked_tooltip');
+
+      return this.i18n.t('repositories.enforce_table_state.locked_tooltip');
     },
     manageColumnsModalProps() {
       return {
@@ -322,6 +350,23 @@ export default {
     },
     findLoadedRow(rowId) {
       return this.$refs.repositoryTable?.rowData?.find((r) => String(r.id) === String(rowId));
+    },
+    loadActiveTableState() {
+      if (!this.isArchivedView) {
+        this.activeTableStateLoaded = true;
+        return;
+      }
+
+      axios.get(user_setting_path(`repository_table_${this.repositoryId}_active_table_state`))
+        .then((response) => {
+          this.activeTableState = response.data.value;
+        })
+        .catch(() => {
+          // 404 when the user has no active view setup saved yet
+        })
+        .finally(() => {
+          this.activeTableStateLoaded = true;
+        });
     },
     loadRepository() {
       axios.get(this.repositoryUrl)
