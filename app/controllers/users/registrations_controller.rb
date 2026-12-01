@@ -50,6 +50,13 @@ class Users::RegistrationsController < Devise::RegistrationsController
         temp_file = Tempfile.new('avatar', Rails.root.join('tmp'))
         begin
           check_extension = params[:avatar].split(';')[0].split('/')[1]
+
+          unless check_extension.in?(%w(jpg jpeg png gif))
+            temp_file.close
+            temp_file.unlink
+            return false
+          end
+
           temp_file.binmode
           temp_file.write(Base64.decode64(params[:avatar].split(',')[1]))
           temp_file.rewind
