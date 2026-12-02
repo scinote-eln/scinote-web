@@ -1185,6 +1185,9 @@ en:
         on_date: "On"
         occassions: "occassions"
         people: "People"
+        description: "Description"
+        description_placeholder: "Add event description"
+        description_too_long: "Description is too long (maximum is %{max} characters)."
         create_event: "Create event"
         update_event: "Update event"
     promo:
@@ -4931,6 +4934,7 @@ en:
       deliver_error: 'Exportable content'
     experiment_annotation_title: "%{user} mentioned you in experiment %{experiment}."
     experiment_annotation_message_html: "Project: %{project} | Experiment: %{experiment}"
+    calendar_event_annotation_title: "%{user} mentioned you in event %{event} for item %{repository_row}."
     storage_location_annotation_title: "%{user} mentioned you in storage location %{storage_location}."
     storage_location_annotation_message_html: "Storage location: %{storage_location}"
     project_comment_annotation_title: "%{user} mentioned you in a comment on project %{project}."

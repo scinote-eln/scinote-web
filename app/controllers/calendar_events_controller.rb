@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class CalendarEventsController < ApplicationController
+  include ApplicationHelper
+
   before_action :check_calendar_events_enabled
   before_action :load_parent, only: :index
   before_action :load_subject, only: %i(create update)
@@ -41,8 +43,8 @@ class CalendarEventsController < ApplicationController
       calendar_event_params[:user_ids]&.each do |user_id|
         log_activity(@calendar_event, :calendar_event_participant_created, { user_target: user_id })
       end
+      calendar_event_annotation_notification
     end
-
 
     render json: @calendar_event, serializer: CalendarEventSerializer, user: current_user
   rescue ActiveRecord::RecordInvalid => e
@@ -55,9 +57,11 @@ class CalendarEventsController < ApplicationController
     current_participant_ids = @calendar_event.user_ids
     removed_ids = current_participant_ids - participant_ids
     new_ids = participant_ids - current_participant_ids
+    old_description = @calendar_event.description
 
     ActiveRecord::Base.transaction do
       @calendar_event.update!(calendar_event_params.merge(subject: @subject))
+      calendar_event_annotation_notification(old_description) if @calendar_event.saved_change_to_description?
 
       log_activity(@calendar_event, :calendar_event_updated) if @calendar_event.saved_changes?
       new_ids.each { |user_id| log_activity(@calendar_event, :calendar_event_participant_created, { user_target: user_id }) }
@@ -128,6 +132,7 @@ class CalendarEventsController < ApplicationController
       :end_date,
       :event_type,
       :event_sub_type,
+      :description,
       user_ids: [],
       metadata: {}
     )
@@ -171,6 +176,21 @@ class CalendarEventsController < ApplicationController
               repository_row: calendar_event.subject.id,
               calendar_event_id: calendar_event.id
             }.merge(message_items))
+  end
+
+  def calendar_event_annotation_notification(old_description = nil)
+    repository_row = @calendar_event.subject
+    return unless repository_row.is_a?(RepositoryRow)
+
+    smart_annotation_notification(
+      old_text: old_description,
+      new_text: @calendar_event.description,
+      subject: repository_row,
+      title: t('notifications.calendar_event_annotation_title',
+               user: current_user.full_name,
+               event: @calendar_event.name,
+               repository_row: repository_row.name)
+    )
   end
 
   def load_calendar_events!

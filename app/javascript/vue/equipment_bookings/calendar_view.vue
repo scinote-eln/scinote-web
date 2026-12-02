@@ -164,6 +164,16 @@ import escapeHtml from '../shared/escape_html.js';
                   class: 'hover:no-underline record-info-link truncate block cursor-pointer',
                   href: calendarEvent.attributes.subject.url},
                 `${calendarEvent.attributes.subject.name} (${calendarEvent.attributes.subject.code})`)
+              ]),
+              calendarEvent.attributes.description && h('div', { class: 'flex gap-2 mt-2' }, [
+                h('i', { class: 'sn-icon sn-icon-info' }),
+                h('div', {
+                  class: 'grow min-w-0 break-words [&_p]:m-0',
+                  'data-e2e': 'e2e-TX-equipmentBooking-eventFlyout-description',
+                  onVnodeMounted: (vnode) => window.renderElementSmartAnnotations(vnode.el, 'span')
+                }, [
+                  h('span', { innerHTML: calendarEvent.attributes.description })
+                ])
               ])
             ]);
           },
@@ -290,7 +300,8 @@ import escapeHtml from '../shared/escape_html.js';
           event_sub_type: 'calibration',
           full_day: false,
           users: [],
-          repository_row_id: null
+          repository_row_id: null,
+          description: ''
         }
       },
       duplicateEvent(event) {
@@ -304,6 +315,7 @@ import escapeHtml from '../shared/escape_html.js';
           users: event.attributes.users.map(user => user.id),
           repository_row_id: event.attributes.subject.id,
           event_sub_type: event.attributes.event_sub_type,
+          description: event.attributes.description || ''
         }
       },
       editEvent(event) {
@@ -317,6 +329,7 @@ import escapeHtml from '../shared/escape_html.js';
           users: event.attributes.users.map(user => user.id),
           repository_row_id: event.attributes.subject.id,
           event_sub_type: event.attributes.event_sub_type,
+          description: event.attributes.description || ''
         }
       },
       async removeEvent(event) {

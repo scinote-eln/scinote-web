@@ -17,6 +17,8 @@ class Constants
   NAME_TRUNCATION_LENGTH_DROPDOWN = 20
   # Max characters for long text fields
   TEXT_MAX_LENGTH = 10000
+  # Max characters for calendar event description
+  CALENDAR_EVENT_DESCRIPTION_MAX_LENGTH = 1000
   # Max characters for rich text fields (in html format)
   RICH_TEXT_MAX_LENGTH = 1000000
   # Max characters for color field (given in HEX format)
