@@ -152,10 +152,10 @@ describe SmartAnnotationsController, type: :controller do
       expect(json['info']).to include(team.name, owner_role.name.capitalize)
     end
 
-    it 'returns the not in this team info for an outsider' do
+    it 'returns 404 for a user outside of the current team' do
       outsider = create :user
       get :user, params: { tag: "@~#{outsider.id.base62_encode}" }, format: :json
-      expect(json['info']).to include(I18n.t('atwho.users.not_in_this_team'))
+      expect(response).to have_http_status(:not_found)
     end
   end
 end
