@@ -272,7 +272,7 @@ describe ApplicationHelper, type: :helper do
 
   describe '#user_avatar_absolute_url' do
     it 'returns the attached avatar as base64 when requested' do
-      allow(user.avatar).to receive(:attached?).and_return(true)
+      allow(user).to receive(:avatar_variable?).and_return(true)
       allow(user).to receive(:avatar_variant).with(:thumb).and_return(:avatar_variant)
       expect(user).to receive(:convert_variant_to_base64).with(:avatar_variant)
                                                          .and_return('data:image/png;base64,AAAA')
@@ -284,7 +284,7 @@ describe ApplicationHelper, type: :helper do
       processed = double('processed')
       expect(processed).to receive(:url).with(expires_in: Constants::URL_LONG_EXPIRE_TIME)
                                         .and_return('https://storage.example/avatar.png')
-      allow(user.avatar).to receive(:attached?).and_return(true)
+      allow(user).to receive(:avatar_variable?).and_return(true)
       allow(user).to receive(:avatar_variant).with(:thumb).and_return(double('variant', processed: processed))
 
       expect(helper.user_avatar_absolute_url(user, :thumb)).to eq 'https://storage.example/avatar.png'
@@ -300,7 +300,7 @@ describe ApplicationHelper, type: :helper do
     end
 
     it 'falls back to the missing avatar and logs when the avatar cannot be resolved' do
-      allow(user.avatar).to receive(:attached?).and_return(true)
+      allow(user).to receive(:avatar_variable?).and_return(true)
       allow(user).to receive(:avatar_variant).and_raise(StandardError, 'boom')
       expect(Rails.logger).to receive(:error).with('boom')
 

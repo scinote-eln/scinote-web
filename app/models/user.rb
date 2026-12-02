@@ -27,11 +27,14 @@ class User < ApplicationRecord
             length: { maximum: Constants::EMAIL_MAX_LENGTH }
 
   validate :time_zone_check
+  validate :avatar_content_type_check
 
   validates :external_id, length: { maximum: Constants::EMAIL_MAX_LENGTH }
   validates :job_title, length: { maximum: Constants::NAME_MAX_LENGTH }
 
   store_accessor :settings, :time_zone, :external_id, :job_title
+
+  AVATAR_CONTENT_TYPES = %w(image/jpeg image/png image/gif).freeze
 
   DEFAULT_SETTINGS = {
     time_zone: 'UTC',
@@ -352,8 +355,14 @@ class User < ApplicationRecord
     @avatar_remote_url = url_value
   end
 
+  # A non-image avatar blob (e.g. a renamed archive) would make avatar.variant raise
+  # ActiveStorage::InvariableError everywhere avatars are rendered, so treat it as missing.
+  def avatar_variable?
+    avatar.attached? && avatar.variable?
+  end
+
   def avatar_variant(style)
-    return Constants::DEFAULT_AVATAR_URL.gsub(':style', style.to_s) unless avatar.attached?
+    return Constants::DEFAULT_AVATAR_URL.gsub(':style', style.to_s) unless avatar_variable?
 
     format = case style.to_sym
              when :medium
@@ -371,7 +380,7 @@ class User < ApplicationRecord
   end
 
   def avatar_url(style)
-    return Rails.application.routes.url_helpers.avatar_path(self, style) unless avatar.attached?
+    return Rails.application.routes.url_helpers.avatar_path(self, style) unless avatar_variable?
 
     Rails.application.routes.url_helpers.url_for(avatar_variant(style))
   end
@@ -651,6 +660,13 @@ class User < ApplicationRecord
        ActiveSupport::TimeZone.new(time_zone).nil?
       errors.add(:time_zone)
     end
+  end
+
+  def avatar_content_type_check
+    return unless attachment_changes['avatar'] && avatar.attached?
+    return if avatar.blob.content_type.in?(AVATAR_CONTENT_TYPES) && avatar.variable?
+
+    errors.add(:avatar, :invalid)
   end
 
   private

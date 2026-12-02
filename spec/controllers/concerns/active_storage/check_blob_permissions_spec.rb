@@ -322,7 +322,11 @@ describe ActiveStorage::Blobs::RedirectController, type: :controller do
     end
 
     it 'allows any user avatar' do
-      request_blob(attach_blob(create(:user), :avatar))
+      blob = new_blob(filename: 'avatar.jpg', content_type: 'image/jpeg',
+                      content: file_fixture('test.jpg').binread)
+      create(:user).avatar.attach(blob)
+
+      request_blob(blob)
 
       expect(response).to have_http_status(:redirect)
     end

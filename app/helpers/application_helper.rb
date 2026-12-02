@@ -172,7 +172,7 @@ module ApplicationHelper
 
   # No more dirty hack
   def user_avatar_absolute_url(user, style, base64_encoded_imgs = false)
-    if user.avatar.attached?
+    if user.avatar_variable?
       avatar_link = user.avatar_variant(style)
       return user.convert_variant_to_base64(avatar_link) if base64_encoded_imgs
 
