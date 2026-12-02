@@ -2,12 +2,20 @@
 
 class CalendarEventSerializer < ActiveModel::Serializer
   include Rails.application.routes.url_helpers
+  include InputSanitizeHelper
 
   attributes :id, :name, :full_day, :created_by_name, :event_type, :event_sub_type,
-             :start_at_string, :end_at_string, :urls, :subject, :start_at_formatted, :end_at_formatted, :users
+             :start_at_string, :end_at_string, :urls, :subject, :start_at_formatted, :end_at_formatted, :users,
+             :description
 
   def full_day
     object.start_date.present? && object.end_date.present?
+  end
+
+  def description
+    return if object.description.blank?
+
+    sanitize_input(object.description)
   end
 
   def created_by_name

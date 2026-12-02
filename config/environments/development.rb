@@ -70,6 +70,10 @@ Rails.application.configure do
   # Suppress logger output for asset requests.
   config.assets.quiet = true
 
+  # Sprockets builds are ~300MB; the 50MB default evicts them and forces a full re-compile on boot
+  config.assets.cache_limit = 500.megabytes
+
+
   # Highlight code that triggered redirect in logs.
   config.action_dispatch.verbose_redirect_logs = true
 

@@ -9,6 +9,8 @@ class CalendarEvent < ApplicationRecord
 
   before_save :reset_reminder_sent, if: -> { start_date_changed? || start_datetime_changed? }
 
+  validates :description, length: { maximum: Constants::CALENDAR_EVENT_DESCRIPTION_MAX_LENGTH }
+
   enum :event_type, { equipment_booking: 0 }
 
   scope :repository_rows_filter, ->(subject_ids) { where(subject_type: 'RepositoryRow', subject_id: subject_ids) }

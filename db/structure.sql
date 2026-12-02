@@ -448,7 +448,8 @@ CREATE TABLE public.calendar_events (
     repeat_until timestamp(6) without time zone,
     reminder_sent boolean DEFAULT false NOT NULL,
     start_date date,
-    end_date date
+    end_date date,
+    description text
 );
 
 
@@ -11128,6 +11129,7 @@ ALTER TABLE ONLY public.projects
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261202100000'),
 ('20261016090734'),
 ('20261007123511'),
 ('20261002090000'),

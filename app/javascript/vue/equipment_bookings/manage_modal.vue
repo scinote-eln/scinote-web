@@ -114,6 +114,19 @@
               e2eValue="e2e-DD-equipmentBooking-manageEvent-people"
               ></SelectDropdown>
             </div>
+            <div data-e2e="e2e-IF-equipmentBooking-manageEvent-description">
+              <span class="sci-label">
+                {{ i18n.t('equipment_bookings.index.manage_modal.description') }}
+              </span>
+              <TinymceEditor
+                v-model="event.description"
+                textareaId="calendarEventDescriptionInput"
+                :placeholder="i18n.t('equipment_bookings.index.manage_modal.description_placeholder')"
+              ></TinymceEditor>
+              <div v-if="descriptionTooLong" class="text-sn-delete-red text-xs mt-1">
+                {{ i18n.t('equipment_bookings.index.manage_modal.description_too_long', { max: descriptionMaxLength }) }}
+              </div>
+            </div>
           </div>
         </div>
         <div class="modal-footer">
@@ -158,6 +171,7 @@ import SelectDropdown from '../shared/select_dropdown.vue';
 import RepositoryRowSelector from '../shared/repository_row_selector.vue';
 import usersRenderer from '../shared/select_dropdown_renderers/user.vue';
 import DateTimePicker from '../shared/date_time_picker.vue';
+import TinymceEditor from '../shared/tinymce_editor.vue';
 import axios from '../../packs/custom_axios.js';
 import {
   rows_list_team_repositories_path,
@@ -201,8 +215,10 @@ export default {
         end_at: null,
         full_day: false,
         frequency: 'ONCE',
-        users: []
-      }
+        users: [],
+        description: ''
+      },
+      descriptionMaxLength: 1000
     }
   },
   created() {
@@ -211,6 +227,8 @@ export default {
     if (this.existedEvent) {
       this.event = { ...this.existedEvent };
     }
+
+    if (!this.event.description) this.event.description = '';
 
     if (!this.event.start_at && !this.event.end_at) {
       this.setDefaultDates();
@@ -229,8 +247,12 @@ export default {
 
       return new Date(this.event.start_at) >= new Date(this.event.end_at);
     },
+    descriptionTooLong() {
+      return (this.event.description || '').length > this.descriptionMaxLength;
+    },
     disabled() {
       return this.event.event_name.length === 0 ||
+             this.descriptionTooLong ||
              !this.event.repository_row_id ||
              this.creating ||
              !this.event.start_at ||
@@ -264,7 +286,8 @@ export default {
   components: {
     SelectDropdown,
     DateTimePicker,
-    RepositoryRowSelector
+    RepositoryRowSelector,
+    TinymceEditor
   },
   mixins: [modalMixin],
   methods: {
@@ -294,6 +317,7 @@ export default {
         event_sub_type: this.event.event_sub_type,
         full_day: this.event.full_day,
         user_ids: this.event.users,
+        description: this.event.description
       };
 
       if (this.event.full_day) {
