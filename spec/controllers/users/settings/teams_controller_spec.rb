@@ -241,7 +241,7 @@ describe Users::Settings::TeamsController, type: :controller do
         action
 
         expect(response).to have_http_status(:ok)
-        expect(json[:data]).to eq([[alpha.id, 'alpha stock'], [beta.id, 'Beta stock'], [charlie.id, 'Charlie stock']])
+        expect(json[:data]).to eq([[alpha.id, alpha.name], [beta.id, beta.name], [charlie.id, charlie.name], [shared.id, shared.name]])
       end
 
       it 'renders an empty list when no inventory is manageable' do

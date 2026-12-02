@@ -80,8 +80,7 @@ module Users
       end
 
       def inventory_settings_repositories
-        repositories = @team.repositories.active.managable_by_user(current_user, @team)
-                            .order(Arel.sql('LOWER(repositories.name) ASC'))
+        repositories = Repository.managable_by_user(current_user, @team).active.order(Arel.sql('LOWER(repositories.name) ASC'))
         render json: { data: repositories.pluck(:id, :name) }
       end
 
