@@ -178,7 +178,7 @@ describe RepositoryImportParser::Importer do
 
       before do
         repository.update!(enforce_unique_item_names: true)
-        custom_column.update!(enforce_unique: true)
+        custom_column.update!(enforce_unique: true, unique_case_sensitive: false)
       end
 
       after { csv_file.close! }
@@ -186,7 +186,7 @@ describe RepositoryImportParser::Importer do
       it 'marks all rows sharing a value in the file, ignoring case and surrounding whitespace' do
         expect(preview_rows['Sample 1'][:attributes]).to include(import_status: 'invalid',
                                                                  import_unique_violations: ['name'])
-        expect(preview_rows['sample 1 '][:attributes]).to include(
+        expect(preview_rows['sample 1'][:attributes]).to include(
           import_status: 'invalid',
           import_unique_violations: match_array(['name', custom_column.id.to_s])
         )
@@ -208,7 +208,7 @@ describe RepositoryImportParser::Importer do
 
         it 'only marks values with the same letter case' do
           expect(preview_rows['Sample 1'][:attributes][:import_unique_violations]).to eq []
-          expect(preview_rows['sample 1 '][:attributes][:import_unique_violations]).to eq []
+          expect(preview_rows['sample 1'][:attributes][:import_unique_violations]).to eq []
           expect(preview_rows['Sample 3'][:attributes][:import_unique_violations]).to eq []
         end
       end
