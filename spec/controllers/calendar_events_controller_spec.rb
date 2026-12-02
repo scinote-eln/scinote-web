@@ -149,6 +149,29 @@ describe CalendarEventsController, type: :controller do
       get :update, format: :json, params: { id: -1, subject_id: CalendarEvent.last.subject.id, subject_type: 'RepositoryRow' }
       expect(response).to have_http_status(:not_found)
     end
+
+    context 'when re-pointing the booking to an item in an inaccessible inventory' do
+      let(:other_user) { create :user }
+      let(:other_team) { create :team, created_by: other_user }
+      let(:other_repository) { create :repository, team: other_team, created_by: other_user }
+      let(:other_repository_row) { create :repository_row, repository: other_repository, created_by: other_user }
+      let(:params) do
+        {
+          id: CalendarEvent.last.id,
+          start_datetime: DateTime.now,
+          subject_id: other_repository_row.id,
+          subject_type: 'RepositoryRow'
+        }
+      end
+
+      it 'returns forbidden and keeps the original subject' do
+        event = CalendarEvent.last
+        action
+        expect(response).to have_http_status(:forbidden)
+        expect(response.body).not_to include(other_repository_row.name)
+        expect(event.reload.subject).to eq repository_row
+      end
+    end
   end
 
   describe 'DELETE destroy' do
