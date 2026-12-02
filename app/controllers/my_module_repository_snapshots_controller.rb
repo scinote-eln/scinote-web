@@ -36,7 +36,7 @@ class MyModuleRepositorySnapshotsController < ApplicationController
   def destroy
     ActiveRecord::Base.transaction do
       @repository_snapshot.destroy!
-      log_activity(:repository_snapshot_deleted)
+      log_activity(@repository_snapshot.original_repository.present? ? :repository_snapshot_deleted : :repository_snapshot_deleted_without_parent)
     end
 
     render json: {}
@@ -155,16 +155,19 @@ class MyModuleRepositorySnapshotsController < ApplicationController
   end
 
   def log_activity(type_of)
+    message_items = {
+      my_module: @my_module.id,
+      timestamp: @repository_snapshot.created_at
+    }
+
+    message_items = message_items.merge({ repository: @repository_snapshot.parent_id }) if @repository_snapshot.original_repository.present?
+
     Activities::CreateActivityService.call(
       activity_type: type_of,
       owner: current_user,
       subject: @my_module,
       team: @my_module.team,
-      message_items: {
-        my_module: @my_module.id,
-        timestamp: @repository_snapshot.created_at,
-        repository: @repository_snapshot.parent_id
-      }
+      message_items: message_items
     )
   end
 end
