@@ -107,6 +107,19 @@ describe MyModuleRepositorySnapshotsController, type: :controller do
       expect(snapshot.reload.selected).to be true
     end
 
+    it 'deselects only snapshots sharing the same parent' do
+      sibling = create :repository_snapshot, original_repository: repository, my_module: my_module, selected: true
+      other_repository = create :repository, created_by: user, team: team
+      unrelated = create :repository_snapshot, original_repository: other_repository, my_module: my_module,
+                                               selected: true
+
+      post :select, params: { my_module_id: my_module.id, repository_snapshot_id: snapshot.id }, format: :json
+
+      expect(snapshot.reload.selected).to be true
+      expect(sibling.reload.selected).to be_nil
+      expect(unrelated.reload.selected).to be true
+    end
+
     it 'deselects snapshots when a repository id is given' do
       snapshot.update!(selected: true)
       post :select, params: { my_module_id: my_module.id, repository_id: repository.id }, format: :json

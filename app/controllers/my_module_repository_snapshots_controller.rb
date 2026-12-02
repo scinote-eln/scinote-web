@@ -86,7 +86,7 @@ class MyModuleRepositorySnapshotsController < ApplicationController
       return render_404 unless repository_snapshot
 
       @my_module.repository_snapshots
-                .where(original_repository: repository_snapshot.original_repository)
+                .where(parent_id: repository_snapshot.parent_id)
                 .update(selected: nil)
       repository_snapshot.update!(selected: true)
     end
