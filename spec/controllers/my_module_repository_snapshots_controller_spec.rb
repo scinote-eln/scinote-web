@@ -77,6 +77,31 @@ describe MyModuleRepositorySnapshotsController, type: :controller do
       expect(response).to have_http_status(:ok)
     end
 
+    it 'includes the inventory in the activity when the original inventory exists' do
+      delete :destroy, params: { my_module_id: my_module.id, id: snapshot.id }, format: :json
+      activity = Activity.where(type_of: :repository_snapshot_deleted).last
+      expect(activity.values['message_items']).to include('repository')
+    end
+
+    context 'when the original inventory no longer exists' do
+      before { snapshot.update_column(:parent_id, nil) }
+
+      it 'destroys the snapshot and logs the without-parent activity' do
+        expect do
+          delete :destroy, params: { my_module_id: my_module.id, id: snapshot.id }, format: :json
+        end.to change { RepositorySnapshot.count }.by(-1)
+                                                  .and(change { Activity.where(type_of: :repository_snapshot_deleted_without_parent).count }.by(1))
+        expect(Activity.where(type_of: :repository_snapshot_deleted)).to be_empty
+        expect(response).to have_http_status(:ok)
+      end
+
+      it 'does not include an inventory in the activity message items' do
+        delete :destroy, params: { my_module_id: my_module.id, id: snapshot.id }, format: :json
+        activity = Activity.where(type_of: :repository_snapshot_deleted_without_parent).last
+        expect(activity.values['message_items']).not_to include('repository')
+      end
+    end
+
     it 'is forbidden for a viewer' do
       make_viewer
       expect do
