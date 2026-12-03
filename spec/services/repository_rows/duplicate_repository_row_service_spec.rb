@@ -59,7 +59,8 @@ describe RepositoryRows::DuplicateRepositoryRowService do
 
       it 'returns the mandatory cell error and creates nothing' do
         expect { service_call }.not_to(change(RepositoryRow, :count))
-        expect(service_call.errors[:repository_cells]).to be_present
+        expect(service_call.errors[:repository_cells])
+          .to eq(column.id => [I18n.t('repositories.mandatory_column.missing_value', column: column.name)])
       end
     end
   end

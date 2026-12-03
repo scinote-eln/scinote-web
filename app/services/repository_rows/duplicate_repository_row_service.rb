@@ -61,14 +61,11 @@ module RepositoryRows
     end
 
     def mandatory_cells_filled?
-      copied_column_ids = cells_to_copy.map(&:repository_column_id)
-      missing = @repository.repository_columns.where(mandatory: true).reject do |column|
-        provided_cells[column.id.to_s].present? || copied_column_ids.include?(column.id)
-      end
+      missing = MandatoryCellsValidator.call(repository: @repository, cells: provided_cells, existing_row: @source_row)
       return true if missing.empty?
 
-      @errors[:repository_cells] = missing.map do |column|
-        I18n.t('repositories.mandatory_column.missing_value', column: column.name)
+      @errors[:repository_cells] = missing.to_h do |column|
+        [column.id, [I18n.t('repositories.mandatory_column.missing_value', column: column.name)]]
       end
       false
     end

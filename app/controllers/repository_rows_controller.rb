@@ -141,7 +141,7 @@ class RepositoryRowsController < ApplicationController
     return render_403 if stock_payload && !can_manage_repository_stock?(@repository)
 
     service = RepositoryRows::CreateRepositoryRowService
-              .call(repository: @repository, user: current_user, params: update_params)
+              .call(repository: @repository, user: current_user, params: create_params)
 
     if service.succeed?
       repository_row = service.repository_row
@@ -152,8 +152,8 @@ class RepositoryRowsController < ApplicationController
         record_annotation_notification(repository_row, repository_cell)
       end
 
-      if update_params[:my_module_id].present?
-        my_module = MyModule.readable_by_user(current_user, current_team).find_by(id: update_params[:my_module_id])
+      if create_params[:my_module_id].present?
+        my_module = MyModule.readable_by_user(current_user, current_team).find_by(id: create_params[:my_module_id])
 
         return render_403 unless my_module.present? && can_read_my_module?(my_module)
 
@@ -306,29 +306,26 @@ class RepositoryRowsController < ApplicationController
   end
 
   def update
-    row_update = RepositoryRows::UpdateRepositoryRowService
-                 .call(repository_row: @repository_row, user: current_user, params: update_params)
-
-    if row_update.succeed?
-      if row_update.record_updated
+    @repository_row.with_lock do
+      @repository_row.name = update_params[:name] if update_params[:name].present?
+      if @repository_row.changed?
+        @repository_row.last_modified_by = current_user
+        @repository_row.save!
         log_activity(:edit_item_inventory, @repository_row, { repository_row: @repository_row.id,
                                                               repository: @repository.id })
-        @repository_row.repository_cells.where(value_type: 'RepositoryTextValue').each do |repository_cell|
-          record_annotation_notification(@repository_row, repository_cell)
-        end
       end
-
-      render json: @repository_row,
-             serializer: Lists::RepositoryRowSerializer,
-             user: current_user,
-             can_read_repository: can_read_repository?(@repository),
-             with_reminders: Repository.reminders_enabled?,
-             with_stock_management: @repository.has_stock_management?,
-             can_manage_stock: can_manage_repository_stock?(@repository),
-             can_manage_repository_rows: can_manage_repository_rows?(@repository)
-    else
-      render json: row_update.errors, status: :bad_request
     end
+
+    render json: @repository_row,
+           serializer: Lists::RepositoryRowSerializer,
+           user: current_user,
+           can_read_repository: can_read_repository?(@repository),
+           with_reminders: Repository.reminders_enabled?,
+           with_stock_management: @repository.has_stock_management?,
+           can_manage_stock: can_manage_repository_stock?(@repository),
+           can_manage_repository_rows: can_manage_repository_rows?(@repository)
+  rescue ActiveRecord::RecordInvalid => e
+    render json: { name: e.record.errors.messages_for(:name) }, status: :bad_request
   end
 
   def delete_records
@@ -660,8 +657,12 @@ class RepositoryRowsController < ApplicationController
     collection
   end
 
-  def update_params
+  def create_params
     params.permit(:my_module_id, :is_output, repository_row: :name, repository_cells: {}).to_h
+  end
+
+  def update_params
+    params.require(:repository_row).permit(:name)
   end
 
   def duplicate_params
@@ -709,7 +710,7 @@ class RepositoryRowsController < ApplicationController
     stock_column = @repository.repository_stock_column
     return unless stock_column
 
-    update_params[:repository_cells]&.find { |column_id, value| column_id.to_i == stock_column.id && value.present? }&.last
+    create_params[:repository_cells]&.find { |column_id, value| column_id.to_i == stock_column.id && value.present? }&.last
   end
 
   def log_stock_activity(repository_row, stock_payload)

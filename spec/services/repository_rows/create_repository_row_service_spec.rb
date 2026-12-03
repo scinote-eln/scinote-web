@@ -49,6 +49,48 @@ describe RepositoryRows::CreateRepositoryRowService do
         expect { service_call }.not_to(change(RepositoryRow, :count))
       end
     end
+
+    context 'when stock payload has a blank amount' do
+      let(:stock_column) { create :repository_column, :stock_type, repository: repository }
+      let(:unit_item) { create :repository_stock_unit_item, repository_column: stock_column }
+      let(:params) do
+        {
+          repository_cells: Hash[stock_column.id, { amount: '', unit_item_id: unit_item.id }],
+          repository_row: { name: 'repo name' }
+        }
+      end
+
+      it 'returns a validation error instead of raising' do
+        expect(service_call.succeed?).to be_falsey
+        expect(service_call.errors['repository_stock_value']).to be_present
+      end
+
+      it 'does not create a row' do
+        expect { service_call }.not_to(change(RepositoryRow, :count))
+      end
+    end
+  end
+
+  context 'when mandatory column payload looks filled but is empty' do
+    let(:list_column) { create :repository_column, :list_type, repository: repository, mandatory: true }
+    let(:other_list_column) { create :repository_column, :list_type, repository: repository }
+    let(:foreign_item) { create :repository_list_item, repository_column: other_list_column }
+    let(:params) do
+      {
+        repository_cells: Hash[list_column.id, foreign_item.id.to_s],
+        repository_row: { name: 'repo name' }
+      }
+    end
+
+    it 'returns the mandatory column error' do
+      expect(service_call.succeed?).to be_falsey
+      expect(service_call.errors[:repository_cells])
+        .to eq(list_column.id => [I18n.t('repositories.mandatory_column.missing_value', column: list_column.name)])
+    end
+
+    it 'does not create a row' do
+      expect { service_call }.not_to(change(RepositoryRow, :count))
+    end
   end
 
   context 'when repository has mandatory columns' do
