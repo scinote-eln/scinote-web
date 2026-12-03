@@ -868,10 +868,10 @@ describe RepositoryRowsController, type: :controller do
     end
 
     describe 'GET #relationships' do
-      it 'returns row, parents and children' do
+      it 'returns parents, children, their counts and connection urls' do
         get :relationships, params: { repository_id: repository.id, id: repository_row.id }
         body = JSON.parse(response.body)
-        expect(body.keys).to match_array(%w(repository_row parents children))
+        expect(body.keys).to match_array(%w(parents_count children_count parents children row_connections))
         expect(body['parents']).to eq []
       end
 
