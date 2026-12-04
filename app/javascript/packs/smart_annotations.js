@@ -60,6 +60,11 @@ async function fetchSmartAnnotationData(element) {
 
   const data = await response.json();
 
+  if (data.hidden) {
+    element.remove();
+    return;
+  }
+
   element.querySelector('.sa-name').innerHTML = data.name && escapeHtml(data.name) || `(${I18n.t('general.private')})`;
 
   if (element.querySelector('.sa-type')) {

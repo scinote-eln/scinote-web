@@ -53,7 +53,7 @@ module SmartAnnotations
         match = el.match(USER_REGEX)
 
         user = if is_shared_object
-                 User.find_by(id: match[2].base62_decode)
+                 User.mentionable_in(team).find_by(id: match[2].base62_decode)
                else
                  team.users.find_by(id: match[2].base62_decode)
                end
