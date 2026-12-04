@@ -49,7 +49,7 @@ class SmartAnnotationsController < ApplicationController
   def load_resource
     @resource =
       if params[:tag][0] == '@'
-        current_team.users.find_by(id: @sa_tag.base62_decode)
+        User.find_by(id: @sa_tag.base62_decode)
       else
         resource_id = params[:tag][1..].split('~')[2]&.base62_decode
         resource_class =
