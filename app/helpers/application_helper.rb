@@ -142,7 +142,7 @@ module ApplicationHelper
   def smart_annotation_filter_users(text, team, base64_encoded_imgs: false)
     text.gsub(SmartAnnotations::TagToHtml::USER_REGEX) do |el|
       match = el.match(SmartAnnotations::TagToHtml::USER_REGEX)
-      user = User.find_by(id: match[2].base62_decode)
+      user = User.mentionable_in(team).find_by(id: match[2].base62_decode)
       next unless user
 
       popover_for_user_name(user, team, false, false, base64_encoded_imgs)

@@ -49,7 +49,7 @@ class SmartAnnotationsController < ApplicationController
   def load_resource
     @resource =
       if params[:tag][0] == '@'
-        User.find_by(id: @sa_tag.base62_decode)
+        User.mentionable_in(current_team).find_by(id: @sa_tag.base62_decode)
       else
         resource_id = params[:tag][1..].split('~')[2]&.base62_decode
         resource_class =
@@ -71,6 +71,10 @@ class SmartAnnotationsController < ApplicationController
 
         resource_class.find_by(id: resource_id)
       end
+
+    if @resource.blank? && action_name == 'user' && Rails.configuration.x.disable_out_of_team_mentions
+      return render json: { hidden: true }, status: :not_found
+    end
 
     render_404 if @resource.blank? && !(action_name == 'show' && params[:data])
   end
