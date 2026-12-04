@@ -73,6 +73,8 @@ module RepositoryImportParser
       @in_file_duplicate_values = find_in_file_duplicate_values(incoming_rows)
 
       incoming_rows.each do |incoming_row|
+        result = nil
+
         if @id_index
           id = incoming_row[@id_index].to_s.gsub(RepositoryRow::ID_PREFIX, '')
 
@@ -83,25 +85,29 @@ module RepositoryImportParser
               not_exist_message =
                 I18n.t('repositories.import_records.steps.step3.status_message.not_exist', id: id.to_i)
               existing_row = @repository.repository_rows.new(
-                id: SecureRandom.uuid,
                 created_by: @user,
-                last_modified_by: @user,
-                import_status: 'invalid',
-                import_message: not_exist_message,
-                import_cell_errors: { 'code' => { message: not_exist_message, value: incoming_row[@id_index].to_s } }
+                last_modified_by: @user
+              )
+              result = ImportRowResult.new(
+                row: existing_row,
+                status: 'invalid',
+                message: not_exist_message,
+                cell_errors: { 'code' => { message: not_exist_message, value: incoming_row[@id_index].to_s } }
               )
             end
           end
         end
 
         if existing_row.present?
+          result ||= ImportRowResult.new(row: existing_row)
+
           if !@can_edit_existing_items
-            existing_row.import_status = 'unchanged'
+            result.status = 'unchanged'
           elsif existing_row.archived
-            existing_row.import_status = 'archived'
+            result.status = 'archived'
           elsif duplicate_ids.include?(existing_row.code)
-            existing_row.import_status = 'duplicated'
-            existing_row.import_cell_errors = {
+            result.status = 'duplicated'
+            result.cell_errors = {
               'code' => {
                 message: I18n.t('repositories.import_records.steps.step3.status_message.duplicated'),
                 value: existing_row.code
@@ -109,8 +115,8 @@ module RepositoryImportParser
             }
           end
 
-          if existing_row.import_status.present?
-            checked_rows << existing_row if @preview
+          if result.status.present?
+            checked_rows << result if @preview
             next
           end
         end
@@ -132,21 +138,24 @@ module RepositoryImportParser
     end
 
     def import_row(repository_row, import_row)
-      @repository.transaction do
+      failed_result = nil
+
+      result = @repository.transaction do
         @errors = []
         @cell_errors = {}
         @changed_columns = []
+        @mandatory_missing = []
         @unique_violations = []
         @updated = false
         repository_row_name = try_decimal_to_string(import_row[@name_index])
-        if repository_row.present?
-          repository_row.name = repository_row_name
-        else
+        created = repository_row.blank?
+        if created
           repository_row = RepositoryRow.new(name: repository_row_name,
                                              repository: @repository,
                                              created_by: @user,
-                                             last_modified_by: @user,
-                                             import_status: 'created')
+                                             last_modified_by: @user)
+        else
+          repository_row.name = repository_row_name
         end
 
         name_changed = repository_row.new_record? ? repository_row.name.present? : repository_row.name_changed?
@@ -160,7 +169,6 @@ module RepositoryImportParser
 
         if @preview
           repository_row.validate
-          repository_row.id = SecureRandom.uuid.gsub(/[a-zA-Z-]/, '') unless repository_row.id.present?  # ID required for preview with serializer
         else
           repository_row.save!
         end
@@ -244,27 +252,47 @@ module RepositoryImportParser
           raise ActiveRecord::Rollback unless @preview
         end
 
-        repository_row.import_cell_errors = @cell_errors
-        repository_row.import_changed_columns = @changed_columns
-        repository_row.import_mandatory_missing = @mandatory_missing
-        repository_row.import_unique_violations = @unique_violations.uniq
+        status = if @errors.present?
+                   'invalid'
+                 elsif created
+                   @created_rows_count += 1
+                   'created'
+                 elsif @updated
+                   @updated_rows_count += 1
+                   'updated'
+                 else
+                   'unchanged'
+                 end
 
-        repository_row.import_status = if @errors.present?
-                                         'invalid'
-                                       elsif repository_row.import_status == 'created'
-                                         @created_rows_count += 1
-                                         'created'
-                                       elsif @updated
-                                         @updated_rows_count += 1
-                                         'updated'
-                                       else
-                                         'unchanged'
-                                       end
-        repository_row.import_message = @errors.join(',').downcase if @errors.present?
-        repository_row
-      rescue ActiveRecord::RecordInvalid
+        ImportRowResult.new(
+          row: repository_row,
+          status: status,
+          message: (@errors.join(',').downcase if @errors.present?),
+          cell_errors: @cell_errors,
+          changed_columns: @changed_columns,
+          mandatory_missing: @mandatory_missing,
+          unique_violations: @unique_violations.uniq
+        )
+      rescue ActiveRecord::RecordInvalid => e
+        failed_result = record_invalid_result(repository_row, e)
         raise ActiveRecord::Rollback
       end
+
+      result || failed_result
+    end
+
+    def record_invalid_result(repository_row, error)
+      errors = @errors + [error.record.errors.full_messages.join(',').presence || error.message]
+
+      ImportRowResult.new(
+        row: repository_row || @repository.repository_rows.new,
+        status: 'invalid',
+        message: errors.join(',').downcase,
+        cell_errors: @cell_errors,
+        changed_columns: @changed_columns,
+        mandatory_missing: @mandatory_missing,
+        unique_violations: @unique_violations.uniq
+      )
     end
 
     def parse_incoming_rows
