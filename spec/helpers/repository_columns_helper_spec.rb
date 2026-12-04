@@ -21,8 +21,6 @@ describe RepositoryColumnsHelper, type: :helper do
   end
 
   describe '#repository_columns_ordered_by_state' do
-    let(:repository_row) { create :repository_row, repository: repository, created_by: user }
-
     def save_state(view_mode, columns_state)
       user.user_settings.create!(
         key: "repository_table_#{repository.id}_#{view_mode}_table_state",
@@ -32,43 +30,42 @@ describe RepositoryColumnsHelper, type: :helper do
 
     it 'returns an empty list for a repository without columns' do
       empty_repository = create :repository, created_by: user, team: repository.team
-      empty_row = create :repository_row, repository: empty_repository, created_by: user
 
-      expect(helper.repository_columns_ordered_by_state(empty_row)).to eq []
+      expect(helper.repository_columns_ordered_by_state(empty_repository)).to eq []
     end
 
     it 'returns columns by id when the user has no table state' do
-      expect(helper.repository_columns_ordered_by_state(repository_row)).to eq columns
+      expect(helper.repository_columns_ordered_by_state(repository)).to eq columns
     end
 
     it 'returns columns by id when the saved state has no columnsState' do
       save_state('active', nil)
 
-      expect(helper.repository_columns_ordered_by_state(repository_row)).to eq columns
+      expect(helper.repository_columns_ordered_by_state(repository)).to eq columns
     end
 
     it 'orders columns by their saved colId position' do
       save_state('active', [{ 'colId' => "col_#{columns[2].id}" }, { 'colId' => "col_#{columns[0].id}" }])
 
-      expect(helper.repository_columns_ordered_by_state(repository_row)).to eq [columns[2], columns[0], columns[1]]
+      expect(helper.repository_columns_ordered_by_state(repository)).to eq [columns[2], columns[0], columns[1]]
     end
 
     it 'keeps columns missing from the saved state at the end' do
       save_state('active', [{ 'colId' => "col_#{columns[1].id}" }])
 
-      expect(helper.repository_columns_ordered_by_state(repository_row)).to eq [columns[1], columns[0], columns[2]]
+      expect(helper.repository_columns_ordered_by_state(repository)).to eq [columns[1], columns[0], columns[2]]
     end
 
     it 'ignores saved colIds that are not custom columns' do
       save_state('active', [{ 'colId' => 'checkbox' }, { 'colId' => "col_#{columns[2].id}" }, { 'colId' => 'name' }])
 
-      expect(helper.repository_columns_ordered_by_state(repository_row)).to eq [columns[2], columns[0], columns[1]]
+      expect(helper.repository_columns_ordered_by_state(repository)).to eq [columns[2], columns[0], columns[1]]
     end
 
     it 'ignores saved colIds that point to a column that no longer exists' do
       save_state('active', [{ 'colId' => "col_#{columns[2].id}" }, { 'colId' => 'col_999999' }])
 
-      expect(helper.repository_columns_ordered_by_state(repository_row)).to eq [columns[2], columns[0], columns[1]]
+      expect(helper.repository_columns_ordered_by_state(repository)).to eq [columns[2], columns[0], columns[1]]
     end
 
     it 'maps the stock colId to the stock-type column' do
@@ -76,16 +73,15 @@ describe RepositoryColumnsHelper, type: :helper do
 
       save_state('active', [{ 'colId' => 'stock' }])
 
-      expect(helper.repository_columns_ordered_by_state(repository_row))
+      expect(helper.repository_columns_ordered_by_state(repository))
         .to eq [stock_column, columns[0], columns[1], columns[2]]
     end
 
-    it 'uses the archived view state for an archived row' do
-      archived_row = create :repository_row, :archived, repository: repository, created_by: user
+    it 'uses the archived view state when archived is set' do
       save_state('active', [{ 'colId' => "col_#{columns[2].id}" }])
       save_state('archived', [{ 'colId' => "col_#{columns[1].id}" }])
 
-      expect(helper.repository_columns_ordered_by_state(archived_row)).to eq [columns[1], columns[0], columns[2]]
+      expect(helper.repository_columns_ordered_by_state(repository, archived: true)).to eq [columns[1], columns[0], columns[2]]
     end
   end
 end

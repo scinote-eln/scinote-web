@@ -36,6 +36,68 @@ describe RepositoryRows::CreateRepositoryRowService do
     end
   end
 
+  context 'with an authorized task' do
+    let(:project) { create :project, team: team, created_by: user }
+    let(:experiment) { create :experiment, project: project, created_by: user }
+    let(:my_module) { create :my_module, experiment: experiment, created_by: user }
+    let(:params) do
+      { repository_cells: { column.id => 'some value' }, repository_row: { name: 'repo name' }, is_output: true }
+    end
+    let(:service_call) do
+      RepositoryRows::CreateRepositoryRowService
+        .call(repository: repository, user: user, params: params, my_module: my_module)
+    end
+
+    it 'creates the row, assigns it as task output and logs both activities' do
+      expect { service_call }.to change(Activity, :count).by(2)
+
+      row = service_call.repository_row
+      expect(service_call.succeed?).to be(true)
+      expect(row.my_module).to eq(my_module)
+      expect(row.my_module_repository_rows.pluck(:my_module_id)).to eq([my_module.id])
+      expect(Activity.order(:id).last(2).map(&:type_of)).to eq(%w(create_item_inventory assign_repository_record))
+    end
+
+    it 'ignores a my_module_id passed in params' do
+      params[:my_module_id] = create(:my_module, experiment: experiment, created_by: user).id
+
+      expect(service_call.repository_row.my_module).to eq(my_module)
+    end
+
+    context 'when writing an activity raises' do
+      before do
+        allow(Activities::CreateActivityService).to receive(:call).and_raise(ActiveRecord::StatementInvalid, 'boom')
+      end
+
+      it 'persists no row, cells or assignment' do
+        counts = -> { [RepositoryRow.count, RepositoryCell.count, MyModuleRepositoryRow.count, Activity.count] }
+        before_counts = counts.call
+
+        expect { service_call }.to raise_error(ActiveRecord::StatementInvalid)
+        expect(counts.call).to eq(before_counts)
+      end
+    end
+
+    context 'when the assignment fails' do
+      before do
+        invalid_assignment = MyModuleRepositoryRow.new
+        invalid_assignment.errors.add(:base, 'Assignment failed')
+        allow_any_instance_of(MyModuleRepositoryRow)
+          .to receive(:save!).and_raise(ActiveRecord::RecordInvalid.new(invalid_assignment))
+      end
+
+      it 'rolls back the row, cells and activities' do
+        expect { service_call }
+          .not_to(change { [RepositoryRow.count, RepositoryCell.count, MyModuleRepositoryRow.count, Activity.count] })
+      end
+
+      it 'returns the assignment errors' do
+        expect(service_call.succeed?).to be(false)
+        expect(service_call.errors['my_module_repository_row']).to eq(['Assignment failed'])
+      end
+    end
+  end
+
   context 'when service does not succeed' do
     context 'when repository_row is valid but cell is not' do
       let(:params) do

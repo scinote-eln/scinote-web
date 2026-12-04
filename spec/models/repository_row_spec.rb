@@ -277,4 +277,24 @@ describe RepositoryRow, type: :model do
       end
     end
   end
+
+  describe '#snapshot?' do
+    let(:row) { described_class.new }
+
+    it 'is false for a regular row' do
+      expect(row).not_to be_snapshot
+    end
+
+    it 'is true for a read-only row even without snapshot_at' do
+      row.readonly!
+
+      expect(row).to be_snapshot
+    end
+
+    it 'is true when snapshot_at is set' do
+      row.snapshot_at = DateTime.current.to_s
+
+      expect(row).to be_snapshot
+    end
+  end
 end
