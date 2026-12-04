@@ -31,13 +31,13 @@ module RepositoryRows
     end
 
     def mandatory_cells_missing?
-      mandatory_column_ids = @repository.repository_columns.where(mandatory: true).pluck(:id)
-      return false if mandatory_column_ids.empty?
+      mandatory_columns = @repository.repository_columns.where(mandatory: true).to_a
+      return false if mandatory_columns.empty?
 
-      filled_counts = RepositoryCell.where(repository_row_id: @row_ids, repository_column_id: mandatory_column_ids)
-                                    .group(:repository_row_id)
-                                    .count
-      @row_ids.any? { |row_id| filled_counts[row_id].to_i < mandatory_column_ids.size }
+      ActiveRecord::Associations::Preloader.new(records: @repository_rows, associations: { repository_cells: :value }).call
+      @repository_rows.any? do |row|
+        MandatoryCellsValidator.call(repository: @repository, existing_row: row, columns: mandatory_columns).any?
+      end
     end
 
     def unique_values_broken?

@@ -489,7 +489,7 @@ describe RepositoryRowsController, type: :controller do
         expect { action }.not_to(change { [RepositoryRow.count, MyModuleRepositoryRow.count] })
         expect(response).to have_http_status(:bad_request)
         expect(response.parsed_body['repository_cells'])
-          .to eq([I18n.t('repositories.mandatory_column.missing_value', column: text_column.name)])
+          .to eq(text_column.id.to_s => [I18n.t('repositories.mandatory_column.missing_value', column: text_column.name)])
       end
     end
   end
@@ -1044,10 +1044,24 @@ describe RepositoryRowsController, type: :controller do
         expect(repository_row.reload.name).not_to eq 'renamed'
       end
 
-      it 'responds 200 for a blank name (current behaviour: update service does not reject it)' do
+      it 'responds 200 and keeps the name for a blank name' do
+        original_name = repository_row.name
         put :update, params: { repository_id: repository.id, id: repository_row.id,
                                repository_row: { name: '' } }, format: :json
         expect(response).to have_http_status(:ok)
+        expect(repository_row.reload.name).to eq original_name
+      end
+
+      it 'ignores repository_cells and does not clear existing cells' do
+        text_column = create :repository_column, :text_type, repository: repository, created_by: user
+        RepositoryCell.create_with_value!(repository_row, text_column, 'keep me', user)
+
+        put :update, params: { repository_id: repository.id, id: repository_row.id,
+                               repository_row: { name: 'renamed' },
+                               repository_cells: { text_column.id => '' } }, format: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(repository_row.repository_cells.find_by(repository_column: text_column).value.data).to eq 'keep me'
       end
     end
 

@@ -11,7 +11,9 @@ class RepositoryCellsController < ApplicationController
 
   def update
     value = params[:value]
-    if @repository_column.mandatory? && value.blank?
+    if RepositoryRows::MandatoryCellsValidator.call(repository: @repository,
+                                                    cells: { @repository_column.id => value },
+                                                    columns: [@repository_column]).any?
       error = I18n.t('repositories.mandatory_column.missing_value', column: @repository_column.name)
       return render json: { errors: [error] }, status: :unprocessable_content
     end

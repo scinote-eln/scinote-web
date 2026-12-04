@@ -136,7 +136,6 @@ module RepositoryImportParser
         @errors = []
         @cell_errors = {}
         @changed_columns = []
-        @mandatory_missing = []
         @unique_violations = []
         @updated = false
         repository_row_name = try_decimal_to_string(import_row[@name_index])
@@ -177,8 +176,6 @@ module RepositoryImportParser
 
           value = import_row[index]
           value = try_decimal_to_string(value) unless column.repository_number_value?
-
-          @mandatory_missing << column.id.to_s if column.mandatory? && value.blank?
 
           if in_file_duplicate?(column.id.to_s, value)
             raise ActiveRecord::Rollback unless @preview
@@ -234,7 +231,9 @@ module RepositoryImportParser
           @cell_errors[column.id.to_s] = { message: cell_error_message }
         end
 
-        validate_unmapped_mandatory_columns(repository_row)
+        @mandatory_missing = RepositoryRows::MandatoryCellsValidator
+                             .call(repository: @repository, existing_row: repository_row, columns: @mandatory_columns)
+                             .map { |column| column.id.to_s }
         if @mandatory_missing.present?
           @errors << I18n.t('repositories.import_records.steps.step3.status_message.mandatory_missing')
           raise ActiveRecord::Rollback unless @preview
@@ -317,19 +316,6 @@ module RepositoryImportParser
 
       errors.delete(attribute, :not_unique)
       @unique_violations << field_key
-    end
-
-    def validate_unmapped_mandatory_columns(repository_row)
-      mapped_column_ids = @columns.compact.map(&:id)
-
-      @mandatory_columns.each do |column|
-        next if mapped_column_ids.include?(column.id)
-
-        cell_present = repository_row.repository_cells.any? do |cell|
-          cell.repository_column_id == column.id && !cell.to_destroy && cell.value.present?
-        end
-        @mandatory_missing << column.id.to_s unless cell_present
-      end
     end
 
     def formatted_cell_value(repository_cell)

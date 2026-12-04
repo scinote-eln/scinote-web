@@ -160,19 +160,20 @@ class RepositoryStockValue < ApplicationRecord
   end
 
   def self.new_with_payload(payload, attributes)
-    if payload[:amount].present?
-      value = new(attributes)
-      value.amount = payload[:amount]
-      value.low_stock_threshold = payload[:low_stock_threshold]
-      value.comment = payload[:comment]
-      value.repository_stock_unit_item = value.repository_cell
-                                              .repository_column
-                                              .repository_stock_unit_items
-                                              .find_by(id: payload['unit_item_id'])
-      value
-    else
-      raise ActiveRecord::RecordInvalid, 'Missing amount value'
+    value = new(attributes)
+    if payload[:amount].blank?
+      value.errors.add(:amount, :blank)
+      raise ActiveRecord::RecordInvalid, value
     end
+
+    value.amount = payload[:amount]
+    value.low_stock_threshold = payload[:low_stock_threshold]
+    value.comment = payload[:comment]
+    value.repository_stock_unit_item = value.repository_cell
+                                            .repository_column
+                                            .repository_stock_unit_items
+                                            .find_by(id: payload['unit_item_id'])
+    value
   end
 
   def self.import_from_text(text, attributes, _options = {})
