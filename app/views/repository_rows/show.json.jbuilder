@@ -9,16 +9,16 @@ end
 json.repository do
   json.id @repository.id
   json.name @repository.name
-  json.is_snapshot @repository.is_a?(RepositorySnapshot) || !@repository_row.snapshot_at.nil?
+  json.is_snapshot @repository.is_a?(RepositorySnapshot) || @repository_row.snapshot?
   json.url repository_path(@repository)
 end
 json.editable @repository_row.editable?
 json.notification @notification
 
 json.permissions do
-  json.can_export_repository_stock @repository_row.snapshot_at.nil? && can_export_repository_stock?(@repository)
-  json.can_manage @repository_row.snapshot_at.nil? && can_manage_repository_rows?(@repository) if @repository.is_a?(Repository) && !@repository.is_a?(SoftLockedRepository)
-  json.can_connect_rows @repository_row.snapshot_at.nil? && can_connect_repository_rows?(@repository) if @repository.is_a?(Repository) && !@repository.is_a?(SoftLockedRepository)
+  json.can_export_repository_stock !@repository_row.snapshot? && can_export_repository_stock?(@repository)
+  json.can_manage !@repository_row.snapshot? && can_manage_repository_rows?(@repository) if @repository.is_a?(Repository) && !@repository.is_a?(SoftLockedRepository)
+  json.can_connect_rows !@repository_row.snapshot? && can_connect_repository_rows?(@repository) if @repository.is_a?(Repository) && !@repository.is_a?(SoftLockedRepository)
 end
 
 json.equipment_booking do

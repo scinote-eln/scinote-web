@@ -162,6 +162,10 @@ class RepositoryRow < ApplicationRecord
     "#{ID_PREFIX}#{parent_id || id}"
   end
 
+  def snapshot?
+    readonly? || snapshot_at.present?
+  end
+
   def self.readable_by_user(user, teams)
     where(repository: Repository.readable_by_user(user, teams))
   end
