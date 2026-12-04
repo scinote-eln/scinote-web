@@ -120,8 +120,7 @@ class RepositoryRow < ApplicationRecord
   after_commit :refresh_duplicate_flags, on: %i(update destroy), if: :duplicated?
   validates :created_by, presence: true
 
-  attr_accessor :import_status, :import_message, :import_cell_errors, :import_changed_columns,
-                :import_mandatory_missing, :import_unique_violations, :snapshot_at, :snapshot_by_id, :snapshot_by_name
+  attr_accessor :snapshot_at, :snapshot_by_id, :snapshot_by_name
 
   scope :active, -> { where(archived: false) }
   scope :archived, -> { where(archived: true) }

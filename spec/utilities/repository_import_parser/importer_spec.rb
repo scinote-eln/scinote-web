@@ -328,6 +328,41 @@ describe RepositoryImportParser::Importer do
       expect(statuses).to eq ['invalid']
     end
 
+    context 'when a record fails to save' do
+      before do
+        failing = RepositoryTextValue.new.tap { |v| v.errors.add(:data, 'is broken') }
+        allow(RepositoryTextValue).to receive(:import_from_text).and_call_original
+        allow(RepositoryTextValue).to receive(:import_from_text).with('bad', any_args)
+                                                                .and_raise(ActiveRecord::RecordInvalid.new(failing))
+      end
+
+      it 'reports the row as invalid in preview instead of dropping it' do
+        result = importer("Name,Custom\nr1,ok\nr2,bad\n", { '0' => '-1', '1' => custom_column.id.to_s },
+                          preview: true).run
+        rows = result[:changes][:data].to_h { |r| [r[:attributes][:name], r[:attributes]] }
+        expect(rows.keys).to eq %w(r1 r2)
+        expect(rows['r2']).to include(import_status: 'invalid', import_message: 'data is broken')
+        expect(result).to include(created_rows_count: 1, total_rows_count: 2)
+      end
+
+      it 'rolls the row back and does not count it on a real import' do
+        result = importer("Name,Custom\nr1,ok\nr2,bad\n", { '0' => '-1', '1' => custom_column.id.to_s }).run
+        expect(result).to include(created_rows_count: 1, updated_rows_count: 0)
+        expect(repository.repository_rows.pluck(:name)).to eq ['r1']
+      end
+    end
+
+    it 'gives unsaved preview rows unique ids that cannot match a real item' do
+      row = create :repository_row, repository: repository, created_by: user, name: 'existing'
+      result = importer("ID,Name\n#{RepositoryRow::ID_PREFIX}#{row.id},existing\n" \
+                        "#{RepositoryRow::ID_PREFIX}999999,ghost\n,new one\n",
+                        { '0' => '0', '1' => '-1' }, preview: true).run
+      ids = result[:changes][:data].to_h { |r| [r[:attributes][:name], r[:id]] }
+      expect(ids['existing']).to eq row.id.to_s
+      expect(ids.except('existing').values).to all(start_with('preview-'))
+      expect(ids.values.uniq.size).to eq 3
+    end
+
     it 'does not persist anything in preview but reports created rows' do
       result = importer("Name,Custom\nr1,x\nr2,y\n", { '0' => '-1', '1' => custom_column.id.to_s },
                         preview: true).run
