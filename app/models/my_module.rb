@@ -610,7 +610,7 @@ class MyModule < ApplicationRecord
       end
     end
 
-    if my_module_status.my_module_status_consequences.any?(&:runs_in_background?)
+    if my_module_status.my_module_status_consequences.any? { |consequence| consequence.runs_in_background?(self) }
       MyModuleStatusConsequencesJob
         .perform_later(self, my_module_status.my_module_status_consequences.to_a, status_changing_direction)
     else

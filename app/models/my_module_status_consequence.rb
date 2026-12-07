@@ -9,7 +9,7 @@ class MyModuleStatusConsequence < ApplicationRecord
 
   def before_forward_call(my_module, user = nil); end
 
-  def runs_in_background?
+  def runs_in_background?(_my_module)
     false
   end
 end
