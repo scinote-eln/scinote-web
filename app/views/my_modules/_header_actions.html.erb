@@ -17,7 +17,7 @@
         data-e2e="e2e-BT-taskTabs-results"
     >
       <%= t("nav2.modules.results") %>
-      <%= "[#{@my_module.results_count(params[:view_mode])}]" %>
+      <%= "[#{@my_module.results.active.size}]" %>
     </a>
     <a class="p-3 border-b-4 border-transparent hover:no-underline uppercase text-bold capitalize <%= is_module_assigned_items? ? "text-sn-blue" : "text-sn-grey" %>"
         href="<%= my_module_repositories_path(@my_module) %>"

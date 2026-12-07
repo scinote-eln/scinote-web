@@ -154,12 +154,6 @@ class MyModule < ApplicationRecord
     experiment
   end
 
-  def results_count(view_mode = 'active')
-    return results.archived.size if view_mode == 'archived'
-
-    results.active.size
-  end
-
   def navigable?
     !experiment.archived? && experiment.navigable?
   end
