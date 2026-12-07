@@ -96,4 +96,40 @@ describe ProjectFoldersController, type: :controller do
       expect { action }.to(change { Activity.count }.by(1))
     end
   end
+
+  describe 'without team manage permission' do
+    shared_examples 'forbids folder edit and update' do
+      it 'returns forbidden on PATCH update and leaves the folder unchanged' do
+        original_name = project_folder.name
+
+        expect do
+          patch :update,
+                params: { id: project_folder.id, project_folder: { name: 'renamed', archived: true } }, format: :json
+        end.to(change { Activity.count }.by(0))
+
+        expect(response).to have_http_status(:forbidden)
+        project_folder.reload
+        expect(project_folder.name).to eq original_name
+        expect(project_folder.archived?).to be false
+      end
+
+      it 'returns forbidden on GET edit' do
+        get :edit, params: { id: project_folder.id }, format: :json
+
+        expect(response).to have_http_status(:forbidden)
+      end
+    end
+
+    context 'as a viewer' do
+      before { team_assignment.update!(user_role: viewer_role) }
+
+      include_examples 'forbids folder edit and update'
+    end
+
+    context 'as a normal user' do
+      before { team_assignment.update!(user_role: normal_user_role) }
+
+      include_examples 'forbids folder edit and update'
+    end
+  end
 end
