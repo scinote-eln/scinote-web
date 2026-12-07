@@ -120,6 +120,99 @@ describe CalendarEventsController, type: :controller do
     end
   end
 
+  describe 'POST create with recurrence' do
+    let(:start_at) { DateTime.now + 1.days }
+    let(:params) do
+      {
+        subject_id: repository_row.id,
+        subject_type: 'RepositoryRow',
+        start_datetime: start_at,
+        end_datetime: start_at + 1.hour,
+        event_type: :equipment_booking
+      }
+    end
+
+    %w(DAILY WEEKLY MONTHLY).each do |frequency|
+      it "creates a #{frequency} event without custom fields and exposes them in the response" do
+        post :create, params: params.merge(frequency: frequency), format: :json
+
+        expect(response).to have_http_status(:success)
+        attributes = response.parsed_body.dig('data', 'attributes')
+        expect(attributes).to include('frequency' => frequency, 'interval' => nil, 'interval_unit' => nil)
+      end
+    end
+
+    it 'creates a custom event ending after N occurrences' do
+      post :create, params: params.merge(frequency: 'CUSTOM', interval: 2, interval_unit: 'WEEKLY',
+                                         repeat_count: 5),
+                    format: :json
+
+      expect(response).to have_http_status(:success)
+      event = CalendarEvent.last
+      expect(event).to have_attributes(frequency: 'CUSTOM', interval: 2, interval_unit: 'WEEKLY',
+                                       repeat_count: 5, repeat_until: nil)
+    end
+
+    it 'creates a custom event ending on a date' do
+      until_date = (start_at + 1.month).to_date
+      post :create, params: params.merge(frequency: 'CUSTOM', interval: 1, interval_unit: 'MONTHLY',
+                                         repeat_until: until_date.to_s),
+                    format: :json
+
+      expect(response).to have_http_status(:success)
+      expect(CalendarEvent.last.repeat_until.to_date).to eq until_date
+    end
+
+    it 'rejects custom recurrence fields on a non-custom frequency' do
+      post :create, params: params.merge(frequency: 'DAILY', interval: 3, interval_unit: 'DAILY'), format: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'rejects an end date combined with an occurrence count' do
+      post :create, params: params.merge(frequency: 'CUSTOM', interval: 2, interval_unit: 'WEEKLY',
+                                         repeat_count: 5, repeat_until: (start_at + 1.month).to_date.to_s),
+                    format: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'rejects an invalid interval' do
+      post :create, params: params.merge(frequency: 'CUSTOM', interval: 0, interval_unit: 'MONTHLY'), format: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'rejects an end date before the event start' do
+      post :create, params: params.merge(frequency: 'CUSTOM', interval: 1, interval_unit: 'MONTHLY',
+                                         repeat_until: (start_at - 2.days).to_date.to_s),
+                    format: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'logs a single creation activity for the whole series' do
+      expect do
+        post :create, params: params.merge(frequency: 'DAILY'), format: :json
+      end.to change { Activity.where(type_of: :calendar_event_created).count }.by(1)
+    end
+  end
+
+  describe 'GET index with recurring events' do
+    let(:params) { { event_type: event_type, parent_type: 'Repository', parent_id: repository.id } }
+    let!(:recurring_event) do
+      create :calendar_event, :recurring, created_by: user, team: team, subject: repository_row,
+                                          start_datetime: 3.months.ago, end_datetime: 3.months.ago + 1.hour
+    end
+
+    it 'returns a recurring event that started before the requested window' do
+      get :index, params: params.merge(start_date: 1.day.ago.to_s, end_date: 1.day.from_now.to_s), format: :json
+
+      ids = response.parsed_body['data'].map { |event| event['id'].to_i }
+      expect(ids).to include(recurring_event.id)
+    end
+  end
+
   describe 'PUT update' do
     let(:action) { put :update, params: params, format: :json }
     let(:params) do

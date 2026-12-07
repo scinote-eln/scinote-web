@@ -8,5 +8,9 @@ FactoryBot.define do
     end_datetime { DateTime.now + 1.days }
     association :created_by, factory: :user
     association :subject, factory: :repository_row
+
+    trait :recurring do
+      frequency { 'DAILY' }
+    end
   end
 end

@@ -277,6 +277,9 @@ import escapeHtml from '../shared/escape_html.js';
       }
     },
     methods: {
+      recurringIcon() {
+        return '<i class="sn-icon sn-icon-refresh sx__event-icon sx__recurring-icon" data-e2e="e2e-IC-equipmentBooking-recurring"></i>';
+      },
       convertRawDateStringToString(date) {
         return date.toString().replace('T', ' ').substring(0, 16);
       },
@@ -287,7 +290,7 @@ import escapeHtml from '../shared/escape_html.js';
         let rule = `FREQ=${interval_unit}`;
         if (interval > 1) rule += `;INTERVAL=${interval}`;
         if (repeat_count) rule += `;COUNT=${repeat_count}`;
-        else if (repeat_until) rule += `;UNTIL=${new Date(repeat_until).toISOString().replace(/[-:]/g, '').split('.')[0]}Z`;
+        else if (repeat_until) rule += `;UNTIL=${String(repeat_until).split(/[ T]/)[0].replace(/-/g, '')}T235959Z`;
         return rule;
       },
       openEventModatWithDateTime(startAt, endAt) {
@@ -329,7 +332,12 @@ import escapeHtml from '../shared/escape_html.js';
           users: event.attributes.users.map(user => user.id),
           repository_row_id: event.attributes.subject.id,
           event_sub_type: event.attributes.event_sub_type,
-          description: event.attributes.description || ''
+          description: event.attributes.description || '',
+          frequency: event.attributes.frequency,
+          interval: event.attributes.interval,
+          interval_unit: event.attributes.interval_unit,
+          repeat_count: event.attributes.repeat_count,
+          repeat_until: event.attributes.repeat_until
         }
       },
       async removeEvent(event) {
@@ -365,15 +373,18 @@ import escapeHtml from '../shared/escape_html.js';
                 end = Temporal.Instant.from(event.attributes.end_at_string).toZonedDateTimeISO('UTC');
               }
 
+              const rrule = this.buildRRule(event.attributes);
+              const recurringIcon = rrule ? this.recurringIcon() : '';
+
               const startTime = event.attributes.start_at_formatted.split(' ')[event.attributes.start_at_formatted.split(' ').length - 1]
               const endTime = event.attributes.end_at_formatted.split(' ')[event.attributes.end_at_formatted.split(' ').length - 1]
 
               if (event.attributes.full_day) {
-                labelMonthGrid = `${escapeHtml(event.attributes.name)}`;
-                labelTimeGrid = `<div class="sx__time-grid-event-title">${escapeHtml(event.attributes.name)}</div>`;
+                labelMonthGrid = `${recurringIcon}${escapeHtml(event.attributes.name)}`;
+                labelTimeGrid = `<div class="sx__time-grid-event-title">${recurringIcon}${escapeHtml(event.attributes.name)}</div>`;
               } else {
-                labelMonthGrid = `${startTime} ${escapeHtml(event.attributes.name)}`;
-                labelTimeGrid = `<div class="sx__time-grid-event-title">${escapeHtml(event.attributes.name)}</div>
+                labelMonthGrid = `${recurringIcon}${startTime} ${escapeHtml(event.attributes.name)}`;
+                labelTimeGrid = `<div class="sx__time-grid-event-title">${recurringIcon}${escapeHtml(event.attributes.name)}</div>
                                  <div class="sx__time-grid-event-time">
                                    <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" class="sx__event-icon"><g id="SVGRepo_bgCarrier" stroke-width="0"></g><g id="SVGRepo_tracerCarrier" stroke-linecap="round" stroke-linejoin="round"></g><g id="SVGRepo_iconCarrier"><path d="M12 8V12L15 15" stroke="var(--sx-color-on-calibration-container)" stroke-width="2" stroke-linecap="round"></path><circle cx="12" cy="12" r="9" stroke="var(--sx-color-on-calibration-container)" stroke-width="2"></circle></g></svg>
                                    ${startTime} - ${endTime}
@@ -388,7 +399,7 @@ import escapeHtml from '../shared/escape_html.js';
                 color: calendarsVariants[event.attributes.event_sub_type || 'no_type'].lightColors.main,
                 attributes: event.attributes,
                 calendarId: event.attributes.event_sub_type || 'no_type',
-                rrule: this.buildRRule(event.attributes),
+                rrule: rrule,
                 _customContent: {
                   monthGrid: labelMonthGrid,
                   timeGrid: labelTimeGrid

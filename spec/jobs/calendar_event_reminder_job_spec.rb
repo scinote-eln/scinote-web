@@ -79,4 +79,48 @@ describe CalendarEventReminderJob, type: :job do
 
     expect(EquipmentBookingReminderNotification).not_to have_received(:send_notifications)
   end
+
+  describe 'recurring events' do
+    let(:recurring) do
+      create :calendar_event, team: team, created_by: user, subject: row, name: 'Daily check',
+                              frequency: 'DAILY', start_datetime: Time.current - 10.days + 5.hours,
+                              end_datetime: Time.current - 10.days + 6.hours
+    end
+
+    it 'sends one reminder for the occurrence inside the window' do
+      recurring
+      described_class.perform_now
+
+      expect(EquipmentBookingReminderNotification).to have_received(:send_notifications)
+        .with(hash_including(calendar_event_id: recurring.id, start_datetime: Time.current + 5.hours)).once
+    end
+
+    it 'does not remind the same occurrence twice' do
+      recurring
+      2.times { described_class.perform_now }
+
+      expect(EquipmentBookingReminderNotification).to have_received(:send_notifications)
+        .with(hash_including(calendar_event_id: recurring.id)).once
+    end
+
+    it 'reminds the next occurrence on a later run' do
+      recurring
+      described_class.perform_now
+
+      Timecop.travel(Time.current + 1.day) do
+        described_class.perform_now
+      end
+
+      expect(EquipmentBookingReminderNotification).to have_received(:send_notifications)
+        .with(hash_including(calendar_event_id: recurring.id)).twice
+    end
+
+    it 'does not remind after the series has ended' do
+      recurring.update!(frequency: 'CUSTOM', interval: 1, interval_unit: 'DAILY', repeat_count: 3)
+      described_class.perform_now
+
+      expect(EquipmentBookingReminderNotification).not_to have_received(:send_notifications)
+        .with(hash_including(calendar_event_id: recurring.id))
+    end
+  end
 end
