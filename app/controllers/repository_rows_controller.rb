@@ -85,7 +85,7 @@ class RepositoryRowsController < ApplicationController
 
         # matches index_ag's own `view_mode == 'archived' -> can_manage_repository_rows = false`:
         # an archived row's custom columns/stock are read-only in the table, so they must be here too
-        editable_context = @repository_row.snapshot_at.nil? && !@repository_row.archived? &&
+        editable_context = !@repository_row.snapshot? && !@repository_row.archived? &&
                            @repository.is_a?(Repository) && !@repository.is_a?(SoftLockedRepository)
 
         @row = Lists::RepositoryRowSerializer.new(
@@ -99,7 +99,7 @@ class RepositoryRowsController < ApplicationController
           can_manage_stock: editable_context && can_manage_repository_stock?(@repository)
         ).as_json.merge(id: @repository_row.id)
 
-        @column_defs = repository_columns_ordered_by_state(@repository_row).map do |column|
+        @column_defs = repository_columns_ordered_by_state(@repository, archived: @repository_row.archived?).map do |column|
           RepositoryColumnSerializer.new(column).as_json.merge(id: column.id)
         end
       end
@@ -140,33 +140,19 @@ class RepositoryRowsController < ApplicationController
     stock_payload = stock_cell_payload
     return render_403 if stock_payload && !can_manage_repository_stock?(@repository)
 
+    my_module = nil
+    if create_params[:my_module_id].present?
+      my_module = MyModule.readable_by_user(current_user, current_team).find_by(id: create_params[:my_module_id])
+      return render_403 unless my_module.present? && can_assign_my_module_repository_rows?(my_module)
+    end
+
     service = RepositoryRows::CreateRepositoryRowService
-              .call(repository: @repository, user: current_user, params: create_params)
+              .call(repository: @repository, user: current_user, params: create_params, my_module: my_module)
 
     if service.succeed?
       repository_row = service.repository_row
-      log_activity(:create_item_inventory, repository_row, { repository_row: repository_row.id,
-                                                             repository: @repository.id })
-      log_stock_activity(repository_row, stock_payload) if stock_payload
       repository_row.repository_cells.where(value_type: 'RepositoryTextValue').each do |repository_cell|
         record_annotation_notification(repository_row, repository_cell)
-      end
-
-      if create_params[:my_module_id].present?
-        my_module = MyModule.readable_by_user(current_user, current_team).find_by(id: create_params[:my_module_id])
-
-        return render_403 unless my_module.present? && can_read_my_module?(my_module)
-
-        ActiveRecord::Base.transaction do
-          service_assign = RepositoryRows::MyModuleAssignUnassignService.call(
-            my_module: my_module,
-            repository: @repository,
-            user: current_user,
-            params: { rows_to_assign: [repository_row.id] }
-          )
-
-          render json: service_assign.errors, status: :bad_request unless service_assign.succeed?
-        end
       end
 
       render json: repository_row,
@@ -670,7 +656,14 @@ class RepositoryRowsController < ApplicationController
   end
 
   def new_item_column_defs
-    repository_columns_ordered_by_state(RepositoryRow.new(repository: @repository)).map do |column|
+    columns = repository_columns_ordered_by_state(@repository)
+    # One query per item type instead of one per column in RepositoryColumnSerializer#column_items and stock_unit_items.
+    ActiveRecord::Associations::Preloader.new(
+      records: columns,
+      associations: %i(repository_list_items repository_checklist_items repository_status_items repository_stock_unit_items)
+    ).call
+
+    columns.map do |column|
       column_def = RepositoryColumnSerializer.new(column).as_json.merge(id: column.id)
       column_def[:column_items] = stock_unit_items(column) if column.data_type == 'RepositoryStockValue'
       column_def
@@ -680,9 +673,9 @@ class RepositoryRowsController < ApplicationController
   def new_duplicated_row_json(row_to_duplicate)
     validation = RepositoryRows::DuplicateValidationService.new(@repository, [row_to_duplicate])
     stock_value = row_to_duplicate.repository_stock_value if can_manage_repository_stock?(@repository)
-    cells = row_to_duplicate.repository_cells.includes(:repository_column).reject do |cell|
-      RepositoryRows::DuplicateRepositoryRowService::NOT_COPIED_VALUE_TYPES.include?(cell.value_type)
-    end
+    cells = row_to_duplicate.repository_cells
+                            .where.not(value_type: RepositoryRows::DuplicateRepositoryRowService::NOT_COPIED_VALUE_TYPES)
+                            .includes(:repository_column, :value)
 
     {
       name: RepositoryRows::DuplicateValidationService.duplicate_name(row_to_duplicate.name),

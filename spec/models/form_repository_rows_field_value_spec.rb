@@ -93,6 +93,7 @@ describe FormRepositoryRowsFieldValue, type: :model do
         snapshot = snapshot_value(row)
         reified = snapshot.reified_repository_row_by_id(row.id)
         expect(reified).to be_readonly
+        expect(reified).to be_snapshot
         expect(reified.name).to eq row.name
         expect(reified.snapshot_by_name).to eq snapshot.created_by.full_name
         cell = reified.repository_cells.first

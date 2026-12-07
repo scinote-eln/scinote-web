@@ -21,9 +21,8 @@ module RepositoryRows
       ActiveRecord::Base.transaction do
         @repository_row = @repository.repository_rows.new(params[:repository_row])
         @repository_row.last_modified_by = @user
-        @repository_row.my_module = @my_module
         @repository_row.created_by = @user
-        @repository_row.my_module_id = params[:my_module_id] if params[:my_module_id] && params[:is_output]
+        @repository_row.my_module = @my_module if @my_module && params[:is_output]
         @repository_row.save!
 
         params[:repository_cells]&.each do |column_id, value|
@@ -32,6 +31,9 @@ module RepositoryRows
 
           RepositoryCell.create_with_value!(@repository_row, column, value, @user)
         end
+
+        log_activities
+        assign_to_my_module if @my_module
       rescue ActiveRecord::RecordInvalid => e
         @errors[e.record.class.name.underscore] = e.record.errors.full_messages
         @errors[:name] = e.record.errors.messages_for(:name) if e.record.is_a?(RepositoryRow) && e.record.errors.key?(:name)
@@ -49,6 +51,52 @@ module RepositoryRows
     end
 
     private
+
+    def log_activities
+      Activities::CreateActivityService.call(activity_type: :create_item_inventory,
+                                             owner: @user,
+                                             subject: @repository_row,
+                                             team: @repository.team,
+                                             message_items: { repository_row: @repository_row.id,
+                                                              repository: @repository.id })
+
+      payload = stock_payload
+      return unless payload
+
+      stock_value = @repository_row.repository_stock_value
+      Activities::CreateActivityService.call(activity_type: :inventory_item_stock_set,
+                                             owner: @user,
+                                             subject: @repository,
+                                             team: @repository.team,
+                                             message_items: {
+                                               repository: @repository.id,
+                                               repository_row: @repository_row.id,
+                                               change_amount: stock_value.amount,
+                                               unit: stock_value.repository_stock_unit_item&.data,
+                                               new_amount: stock_value.amount,
+                                               comment: payload[:comment]
+                                             })
+    end
+
+    def stock_payload
+      stock_column = @repository.repository_stock_column
+      return unless stock_column
+
+      params[:repository_cells]&.find { |column_id, value| column_id.to_i == stock_column.id && value.present? }&.last
+    end
+
+    def assign_to_my_module
+      assign = RepositoryRows::MyModuleAssignUnassignService.call(
+        my_module: @my_module,
+        repository: @repository,
+        user: @user,
+        params: { rows_to_assign: [@repository_row.id] }
+      )
+      return if assign.succeed?
+
+      @errors.merge!(assign.errors)
+      raise ActiveRecord::Rollback
+    end
 
     def valid?
       unless @user && @repository && @params

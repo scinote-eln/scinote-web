@@ -49,6 +49,18 @@ describe RepositoryRowsController, type: :controller do
       get :show, format: :json, params: { repository_id: repository.id, id: repository_row.id }
       expect(response).to have_http_status(:success)
     end
+
+    it 'denies editing a read-only row that has no snapshot_at' do
+      allow_any_instance_of(ActionView::Helpers::AssetUrlHelper).to receive(:asset_path)
+      allow_any_instance_of(RepositoryRow).to receive(:readonly?).and_return(true)
+
+      get :show, format: :json, params: { repository_id: repository.id, id: repository_row.id }
+
+      body = response.parsed_body
+      expect(body['repository']['is_snapshot']).to be(true)
+      expect(body['permissions']).to include('can_manage' => false, 'can_connect_rows' => false,
+                                             'can_export_repository_stock' => false)
+    end
   end
 
   describe '#index_ag' do
@@ -159,6 +171,30 @@ describe RepositoryRowsController, type: :controller do
       expect(column_defs[stock_column.id]['column_items']).to eq([{ 'id' => unit_item.id, 'label' => 'ml' }])
     end
 
+    def count_queries(&)
+      count = 0
+      counter = lambda do |*, payload|
+        count += 1 unless payload[:name].in?(%w(SCHEMA TRANSACTION)) || payload[:cached]
+      end
+      ActiveSupport::Notifications.subscribed(counter, 'sql.active_record', &)
+      count
+    end
+
+    it 'loads column items with a fixed number of queries regardless of the column count' do
+      request_new = -> { get :new, params: { repository_id: repository.id }, format: :json }
+      request_new.call # warm up one-off lookups so both counts are comparable
+      baseline = count_queries(&request_new)
+
+      2.times do |i|
+        column = create :repository_column, :list_type, repository: repository
+        create :repository_list_item, repository_column: column, data: "Option #{i}"
+        create :repository_column, :checklist_type, repository: repository
+        create :repository_column, :status_type, repository: repository
+      end
+
+      expect(count_queries(&request_new)).to eq(baseline)
+    end
+
     it 'allows managing stock' do
       action
 
@@ -216,6 +252,21 @@ describe RepositoryRowsController, type: :controller do
         errors = response.parsed_body['row_to_duplicate']['errors']
         expect(errors['name']).to eq(['An item with this name already exists'])
         expect(errors['unique_cells']).to eq(text_column.id.to_s => ['An item with this value already exists'])
+      end
+
+      it 'loads cell values with a fixed number of queries regardless of the cell count' do
+        request_new = lambda do
+          get :new, params: { repository_id: repository.id, row_to_duplicate_id: repository_row.id }, format: :json
+        end
+        request_new.call # warm up one-off lookups so both counts are comparable
+        baseline = count_queries(&request_new)
+
+        2.times do |i|
+          column = create :repository_column, :text_type, repository: repository
+          RepositoryCell.create_with_value!(repository_row, column, "Value #{i}", user)
+        end
+
+        expect(count_queries(&request_new)).to eq(baseline)
       end
 
       it 'renders 404 for an item of another repository' do
@@ -481,6 +532,32 @@ describe RepositoryRowsController, type: :controller do
           expect(created_row.output?).to be(false)
           expect(created_row.my_module_repository_rows.pluck(:my_module_id)).to eq([my_module.id])
         end
+      end
+
+      it 'renders 400 and persists nothing when assigning to the task fails' do
+        invalid_assignment = MyModuleRepositoryRow.new
+        invalid_assignment.errors.add(:base, 'Assignment failed')
+        allow_any_instance_of(MyModuleRepositoryRow)
+          .to receive(:save!).and_raise(ActiveRecord::RecordInvalid.new(invalid_assignment))
+
+        expect { action }.not_to(change { [RepositoryRow.count, RepositoryCell.count, MyModuleRepositoryRow.count, Activity.count] })
+        expect(response).to have_http_status(:bad_request)
+        expect(response.parsed_body).to eq('my_module_repository_row' => ['Assignment failed'])
+      end
+      it 'renders 403 and creates nothing when the task belongs to another team' do
+        project_two = create :project, team: team_two, created_by: user_two
+        experiment_two = create :experiment, project: project_two, created_by: user_two
+        params[:my_module_id] = create(:my_module, experiment: experiment_two, created_by: user_two).id
+
+        expect { action }.not_to(change { [RepositoryRow.count, MyModuleRepositoryRow.count] })
+        expect(response).to have_http_status(:forbidden)
+      end
+
+      it 'renders 403 and creates nothing when the user can only view the task' do
+        UserAssignment.where(user: user, assignable: my_module).update_all(user_role_id: viewer_role.id)
+
+        expect { action }.not_to(change { [RepositoryRow.count, MyModuleRepositoryRow.count] })
+        expect(response).to have_http_status(:forbidden)
       end
 
       it 'renders 400 and creates nothing when the mandatory column has no value' do
