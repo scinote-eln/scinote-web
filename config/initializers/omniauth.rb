@@ -125,3 +125,9 @@ Rails.application.config.middleware.use OmniAuth::Builder do
 end
 
 OmniAuth.config.logger = Rails.logger
+
+# Since OmniAuth 2.2, omniauth.params in the session also holds the POST form.
+# Keep only the query string, as before 2.2, so there is no overflow the session cookie.
+OmniAuth.config.before_request_phase do |env|
+  env['rack.session']['omniauth.params'] = Rack::Request.new(env).GET
+end
