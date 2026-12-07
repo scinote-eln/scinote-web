@@ -5,6 +5,8 @@ module Api
     class ProjectFoldersController < BaseController
       before_action :load_team
       before_action :load_project_folder, only: %i(show update)
+      before_action :check_create_permissions, only: %i(create)
+      before_action :check_update_permissions, only: %i(update)
 
       def index
         project_folders = timestamps_filter(@team.project_folders).page(params.dig(:page, :number))
@@ -49,6 +51,14 @@ module Api
         raise IDMismatchError unless params.require(:data).require(:id).to_i == params[:id].to_i
 
         folder_params
+      end
+
+      def check_create_permissions
+        raise PermissionError.new(ProjectFolder, :create) unless can_create_project_folders?(@team)
+      end
+
+      def check_update_permissions
+        raise PermissionError.new(ProjectFolder, :manage) unless can_manage_team?(@team)
       end
     end
   end
