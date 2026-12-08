@@ -449,7 +449,8 @@ CREATE TABLE public.calendar_events (
     reminder_sent boolean DEFAULT false NOT NULL,
     start_date date,
     end_date date,
-    description text
+    description text,
+    last_reminded_occurrence_at timestamp(6) without time zone
 );
 
 

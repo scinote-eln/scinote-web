@@ -63,3 +63,25 @@
 .sx__calendar .sx__calendar-header {
   padding-top: 0.5rem !important;
 }
+
+.sx__calendar .sx__time-grid-event,
+.sx__calendar .sx__month-grid-event {
+  position: relative;
+}
+
+.sx__calendar .sx__recurring-icon {
+  position: absolute !important;
+  top: 2px !important;
+  right: 4px !important;
+  width: 12px !important;
+  height: 12px !important;
+  margin: 0 !important;
+  font-size: 12px !important;
+  line-height: 12px !important;
+  pointer-events: none;
+}
+
+.sx__calendar .sx__recurring-icon::before {
+  font-size: 12px !important;
+  line-height: 12px !important;
+}

@@ -6,7 +6,7 @@ class CalendarEventSerializer < ActiveModel::Serializer
 
   attributes :id, :name, :full_day, :created_by_name, :event_type, :event_sub_type,
              :start_at_string, :end_at_string, :urls, :subject, :start_at_formatted, :end_at_formatted, :users,
-             :description
+             :description, :frequency, :interval, :interval_unit, :repeat_count, :repeat_until
 
   def full_day
     object.start_date.present? && object.end_date.present?

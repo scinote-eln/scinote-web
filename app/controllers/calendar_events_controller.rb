@@ -133,6 +133,11 @@ class CalendarEventsController < ApplicationController
       :event_type,
       :event_sub_type,
       :description,
+      :frequency,
+      :interval,
+      :interval_unit,
+      :repeat_count,
+      :repeat_until,
       user_ids: [],
       metadata: {}
     )

@@ -19,6 +19,14 @@ class Constants
   TEXT_MAX_LENGTH = 10000
   # Max characters for calendar event description
   CALENDAR_EVENT_DESCRIPTION_MAX_LENGTH = 1000
+  # Calendar event recurrence settings
+  CALENDAR_EVENT_FREQUENCIES = %w(ONCE DAILY WEEKLY MONTHLY CUSTOM).freeze
+  CALENDAR_EVENT_INTERVAL_UNITS = %w(DAILY WEEKLY MONTHLY YEARLY).freeze
+  CALENDAR_EVENT_MAX_INTERVAL = 999
+  CALENDAR_EVENT_MAX_REPEAT_COUNT = 999
+  CALENDAR_EVENT_INTERVAL_UNITS_STEP = {
+    'DAILY' => :days, 'WEEKLY' => :weeks, 'MONTHLY' => :months, 'YEARLY' => :years
+  }.freeze
   # Max characters for rich text fields (in html format)
   RICH_TEXT_MAX_LENGTH = 1000000
   # Max characters for color field (given in HEX format)
