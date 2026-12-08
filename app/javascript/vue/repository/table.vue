@@ -52,7 +52,7 @@
     </div>
     <teleport v-if="showDuplicatesBanner" to="#repositoryDuplicatesBanner">
       <DuplicatesBanner
-        :count="duplicatedItemsCount"
+        :count="uniquenessConflictsCount"
         :modelValue="showDuplicates"
         :repositoryId="repositoryId"
         @update:modelValue="toggleShowDuplicates" />
@@ -159,7 +159,7 @@ export default {
     canManageRepository: { type: Boolean, default: false },
     canManageFilters: { type: Boolean, default: false },
     canEnforceTableState: { type: Boolean, default: false },
-    duplicatedItemsCount: { type: Number, default: 0 },
+    uniquenessConflictsCount: { type: Number, default: 0 },
     archived: { type: Boolean }
   },
   components: {
@@ -200,7 +200,7 @@ export default {
   created() {
     window.repositoryTable = this;
     this.showDuplicates = this.showDuplicatesBanner && this.readShowDuplicates();
-    if (this.duplicatedItemsCount === 0) this.storeShowDuplicates(false);
+    if (this.uniquenessConflictsCount === 0) this.storeShowDuplicates(false);
     this.loadActiveTableState();
     this.loadRepository();
   },
@@ -213,7 +213,7 @@ export default {
               <p>${this.i18n.t('repositories.modal_delete_record.notice_warning_html')}</p>`;
     },
     showDuplicatesBanner() {
-      return this.duplicatedItemsCount > 0 && !this.archived && this.currentViewMode !== 'archived';
+      return this.uniquenessConflictsCount > 0 && !this.archived && this.currentViewMode !== 'archived';
     },
     showDuplicatesStorageKey() {
       return `inventory_show_duplicates_${this.repositoryId}`;

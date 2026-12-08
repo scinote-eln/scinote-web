@@ -34,6 +34,15 @@ describe RepositoryRows::DuplicateRepositoryRowService do
     end
   end
 
+  context 'when the original item has a stock value' do
+    let!(:stock_cell) { create :repository_cell, :stock_value, repository_row: source_row }
+
+    it 'does not copy the stock value' do
+      expect(service_call.succeed?).to be true
+      expect(new_values.keys).to contain_exactly(column.id, date_column.id)
+    end
+  end
+
   context 'when values were changed or cleared' do
     let(:params) do
       { repository_row: { name: 'Original (1)' },

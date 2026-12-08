@@ -4,7 +4,7 @@ module RepositoryRows
   class DuplicateRepositoryRowService
     extend Service
 
-    NOT_COPIED_VALUE_TYPES = %w(RepositoryStockValue RepositoryStockConsumptionValue).freeze
+    NOT_COPIED_COLUMN_TYPES = %w(RepositoryStockValue RepositoryStockConsumptionValue).freeze
 
     attr_reader :errors, :repository_row
 
@@ -56,7 +56,8 @@ module RepositoryRows
 
     def cells_to_copy
       @cells_to_copy ||= @source_row.repository_cells.includes(:repository_column).reject do |cell|
-        NOT_COPIED_VALUE_TYPES.include?(cell.value_type) || provided_cells.key?(cell.repository_column_id.to_s)
+        NOT_COPIED_COLUMN_TYPES.include?(cell.repository_column.data_type) ||
+          provided_cells.key?(cell.repository_column_id.to_s)
       end
     end
 

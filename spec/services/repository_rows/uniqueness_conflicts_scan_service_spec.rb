@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-describe RepositoryRows::DuplicatesScanService do
+describe RepositoryRows::UniquenessConflictsScanService do
   let(:user) { create :user }
   let(:repository) { create :repository, created_by: user }
   let(:result) { described_class.new(repository).call }
@@ -36,6 +36,15 @@ describe RepositoryRows::DuplicatesScanService do
       enforce_unique_names
 
       expect(result).to contain_exactly(first.id, second.id, third.id)
+    end
+
+    it 'compares stored names as they are, without trimming' do
+      padded = create_row('Other')
+      padded.update_column(:name, "\tOther\n")
+      enforce_unique_names
+
+      expect(result).not_to include(unique.id, padded.id)
+      expect(described_class.new(repository).conflicts_of(padded)).to be_empty
     end
 
     it 'matches names exactly (after trimming) when case sensitive' do

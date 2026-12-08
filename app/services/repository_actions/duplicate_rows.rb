@@ -51,7 +51,7 @@ module RepositoryActions
         updated_at: timestamp,
         parent_connections_count: 0,
         child_connections_count: 0,
-        duplicated: false }
+        uniqueness_conflict: false }
     end
   end
 end

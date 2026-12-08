@@ -50,12 +50,29 @@ describe RepositoryTextValue, type: :model do
         )
       end
 
-      it 'rejects a duplicate value ignoring surrounding whitespace' do
-        value = build_value("  Lot 42\n")
+      it 'rejects a duplicate value' do
+        value = build_value('Lot 42')
 
         expect(value).not_to be_valid
         expect(value.not_unique_error?).to be true
         expect(value.errors.messages_for(:data)).to include('An item with this value already exists')
+      end
+
+      it 'strips surrounding whitespace before checking, so a padded value is a duplicate' do
+        value = build_value("  Lot 42\n")
+
+        expect(value).not_to be_valid
+        expect(value.data).to eq('Lot 42')
+      end
+
+      it 'treats a legacy value stored with surrounding whitespace as different, as the scan does' do
+        existing_cell.value.update_column(:data, "\tLot 42  ")
+        value = build_value('Lot 42')
+
+        expect(value).to be_valid
+
+        value.save!
+        expect(RepositoryRows::UniquenessConflictsScanService.new(repository).call).to be_empty
       end
 
       it 'is case sensitive by default' do
@@ -71,7 +88,7 @@ describe RepositoryTextValue, type: :model do
         end
       end
 
-      it 'ignores values of archived items' do
+      it 'ignores values of archived items when checking an active item' do
         row.update!(archived: true, archived_on: Time.zone.now, archived_by: user)
 
         expect(build_value('Lot 42')).to be_valid
@@ -87,6 +104,14 @@ describe RepositoryTextValue, type: :model do
         value.save!
 
         expect(value.unique_column_id).to be_nil
+      end
+
+      it 'does not check uniqueness of values of archived items' do
+        other_row.update!(archived: true, archived_on: Time.zone.now, archived_by: user)
+        expect(build_value('Lot 42')).to be_valid
+
+        row.update!(archived: true, archived_on: Time.zone.now, archived_by: user)
+        expect(build_value('Lot 42')).to be_valid
       end
 
       it 'allows a different value' do

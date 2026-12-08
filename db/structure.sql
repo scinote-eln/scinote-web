@@ -1973,7 +1973,7 @@ CREATE TABLE public.repositories (
     default_table_state jsonb,
     enforce_unique_item_names boolean DEFAULT false NOT NULL,
     unique_item_names_case_sensitive boolean DEFAULT false NOT NULL,
-    duplicated_items_count integer DEFAULT 0 NOT NULL
+    uniqueness_conflicts_count integer DEFAULT 0 NOT NULL
 );
 
 
@@ -2473,7 +2473,7 @@ CREATE TABLE public.repository_rows (
     parent_connections_count integer,
     child_connections_count integer,
     my_module_id bigint,
-    duplicated boolean DEFAULT false NOT NULL
+    uniqueness_conflict boolean DEFAULT false NOT NULL
 );
 
 
@@ -7868,10 +7868,10 @@ CREATE INDEX index_repository_rows_on_repository_id_and_lower_name ON public.rep
 
 
 --
--- Name: index_repository_rows_on_repository_id_duplicated; Type: INDEX; Schema: public; Owner: -
+-- Name: index_repository_rows_on_repository_id_uniqueness_conflict; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_repository_rows_on_repository_id_duplicated ON public.repository_rows USING btree (repository_id) WHERE duplicated;
+CREATE INDEX index_repository_rows_on_repository_id_uniqueness_conflict ON public.repository_rows USING btree (repository_id) WHERE uniqueness_conflict;
 
 
 --
