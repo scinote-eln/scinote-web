@@ -1,7 +1,7 @@
 <template>
   <div >
     <div class="group relative flex items-center group-hover:marker text-xs h-full w-full leading-[unset]">
-      <div ref="descripitonBox" class="flex gap-1 w-full items-center text-sm leading-[unset]">
+      <div ref="descripitonBox" class="flex gap-1 w-full items-center text-sm leading-[unset] [&_.sa-type]:leading-[0]">
         <template v-if="hasValue">
           <span v-if="sanitizedTextValue"
                 class="cursor-pointer line-clamp-1 leading-[unset] truncate grow"
