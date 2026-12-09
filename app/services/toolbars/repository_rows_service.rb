@@ -55,8 +55,6 @@ module Toolbars
     end
 
     def create_event_action
-      return unless @single
-
       return unless Repository.equipment_booking_enabled?
 
       return unless can_create_equipment_bookings?(@repository)

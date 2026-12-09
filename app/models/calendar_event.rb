@@ -1,11 +1,11 @@
 # frozen_string_literal: true
 
 class CalendarEvent < ApplicationRecord
-  belongs_to :subject, polymorphic: true
   belongs_to :team
   belongs_to :created_by, class_name: 'User'
   has_many :calendar_event_participants, inverse_of: :calendar_event, dependent: :destroy
   has_many :users, through: :calendar_event_participants, dependent: :destroy
+  has_many :calendar_event_subjects, inverse_of: :calendar_event, dependent: :destroy
 
   before_save :reset_reminder_sent, if: lambda {
     start_date_changed? || start_datetime_changed? || frequency_changed? || interval_changed? ||
@@ -21,20 +21,20 @@ class CalendarEvent < ApplicationRecord
                            allow_nil: true, if: :custom_frequency?
   validate :repeat_until_not_before_start, if: -> { custom_frequency? && repeat_until.present? }
   validate :recurrence_fields_consistent
+  validate :subjects_present
+  validate :custom_validations
 
   enum :event_type, { equipment_booking: 0 }
 
-  scope :repository_rows_filter, ->(subject_ids) { where(subject_type: 'RepositoryRow', subject_id: subject_ids) }
-  scope :with_active_repository_rows, lambda {
-    joins("INNER JOIN repository_rows ON
-      repository_rows.id = calendar_events.subject_id AND
-      calendar_events.subject_type = 'RepositoryRow' AND
-      repository_rows.archived = false
-      INNER JOIN repositories ON
-      repositories.id = repository_rows.repository_id AND
-      repositories.archived = false")
+  scope :repository_rows_filter, lambda { |repository_row_ids|
+    where(id: CalendarEventSubject.where(subject_type: 'RepositoryRow', subject_id: repository_row_ids).select(:calendar_event_id))
   }
-  scope :repository_filter, ->(repository_id) { with_active_repository_rows.where(repository_rows: { repository_id: repository_id }) }
+  scope :with_active_repository_rows, -> { where(id: CalendarEventSubject.with_active_repository_row.select(:calendar_event_id)) }
+  scope :repository_filter, lambda { |repository_id|
+    where(id: CalendarEventSubject.with_active_repository_row
+                                  .where(repository_rows: { repository_id: repository_id })
+                                  .select(:calendar_event_id))
+  }
   scope :datetime_filter, lambda { |start_time, end_time|
     where(
       "(COALESCE(frequency, 'ONCE') = 'ONCE' AND
@@ -48,6 +48,10 @@ class CalendarEvent < ApplicationRecord
   }
   scope :assigned_users_filter, ->(user_ids) { where(id: CalendarEventParticipant.where(user_id: user_ids).select(:calendar_event_id)) }
   scope :event_sub_type_filter, ->(sub_types) { where(event_sub_type: sub_types) }
+
+  def subjects
+    calendar_event_subjects.map(&:subject)
+  end
 
   def recurring?
     frequency.present? && frequency != 'ONCE'
@@ -115,6 +119,25 @@ class CalendarEvent < ApplicationRecord
   end
 
   private
+
+  def subjects_present
+    errors.add(:calendar_event_subjects, :blank) if calendar_event_subjects.reject(&:marked_for_destruction?).empty?
+  end
+
+  def custom_validations
+    subjects = calendar_event_subjects.reject(&:marked_for_destruction?).map(&:subject)
+
+    case subjects.first
+    when RepositoryRow
+      validate_repository_row_subjects(subjects)
+    end
+  end
+
+  def validate_repository_row_subjects(subjects)
+    return if subjects.all? { |subject| subject.is_a?(RepositoryRow) } && subjects.map(&:repository_id).uniq.size == 1
+
+    errors.add(:base, I18n.t('equipment_bookings.errors.multiple_inventories'))
+  end
 
   def recurrence_fields_consistent
     unless custom_frequency?

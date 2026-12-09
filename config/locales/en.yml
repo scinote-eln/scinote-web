@@ -1135,11 +1135,15 @@ en:
   teams:
     private_team: "Private workspace"
   equipment_bookings:
+    errors:
+      invalid_items: "Select at least one active item."
+      multiple_inventories: "All items of an event must belong to the same inventory."
     index:
       head_title: "Equipment scheduling"
       show_calendar: "Show calendar for:"
       no_repositories: "You don’t have access to any inventories"
       go_to_repositories: "Go to Inventories"
+      items_count: "%{count} items"
       sidebar:
         new_event: "New event"
         filter_items: "Filter items"

@@ -1,7 +1,8 @@
 <template>
   <ManageModal v-if="visibility"
     :repositoryId="repositoryId"
-    :repositoryRowId="repositoryRowId"
+    :repositoryRowIds="repositoryRowId ? [repositoryRowId] : []"
+    :lockRowSelection="!!repositoryRowId"
   ></ManageModal>
 </template>
 

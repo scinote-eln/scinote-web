@@ -120,6 +120,77 @@ describe CalendarEventsController, type: :controller do
     end
   end
 
+  describe 'POST create with multiple items' do
+    let(:second_row) { create :repository_row, repository: repository }
+    let(:base_params) do
+      {
+        subject_type: 'RepositoryRow',
+        name: 'Shared booking',
+        start_datetime: DateTime.now + 1.day,
+        end_datetime: DateTime.now + 2.days,
+        event_type: :equipment_booking
+      }
+    end
+
+    it 'assigns all items and logs a single activity' do
+      expect do
+        post :create, params: base_params.merge(subject_ids: [repository_row.id, second_row.id]), format: :json
+      end.to change(Activity.where(type_of: :calendar_event_created), :count).by(1)
+
+      expect(response).to have_http_status(:success)
+      expect(CalendarEvent.last.subjects).to contain_exactly(repository_row, second_row)
+      expect(response.parsed_body.dig('data', 'attributes', 'subjects').pluck('id'))
+        .to eq [repository_row.id, second_row.id].sort
+    end
+
+    it 'rejects items from different inventories' do
+      other_repository = create :repository, team: team, created_by: user
+      foreign_row = create :repository_row, repository: other_repository
+
+      expect do
+        post :create, params: base_params.merge(subject_ids: [repository_row.id, foreign_row.id]), format: :json
+      end.not_to change(CalendarEvent, :count)
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'rejects an event without items' do
+      post :create, params: base_params.merge(subject_ids: []), format: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+  end
+
+  describe 'PUT update with multiple items' do
+    let(:second_row) { create :repository_row, repository: repository }
+    let(:event) { calendar_events.first }
+
+    it 'keeps the event when all items are swapped' do
+      put :update, params: { id: event.id, subject_type: 'RepositoryRow', subject_ids: [second_row.id] }, format: :json
+
+      expect(response).to have_http_status(:success)
+      expect(event.reload.subjects).to contain_exactly(second_row)
+    end
+
+    it 'replaces the assigned items' do
+      put :update, params: { id: event.id, subject_type: 'RepositoryRow', subject_ids: [repository_row.id, second_row.id] },
+                   format: :json
+
+      expect(response).to have_http_status(:success)
+      expect(event.reload.subjects).to contain_exactly(repository_row, second_row)
+    end
+
+    it 'rejects items from different inventories' do
+      other_repository = create :repository, team: team, created_by: user
+      foreign_row = create :repository_row, repository: other_repository
+
+      put :update, params: { id: event.id, subject_type: 'RepositoryRow', subject_ids: [repository_row.id, foreign_row.id] },
+                   format: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(event.reload.subjects).to contain_exactly(repository_row)
+    end
+  end
+
   describe 'POST create with recurrence' do
     let(:start_at) { DateTime.now + 1.days }
     let(:params) do
@@ -219,7 +290,7 @@ describe CalendarEventsController, type: :controller do
       {
         id: CalendarEvent.last.id,
         start_datetime: DateTime.now,
-        subject_id: CalendarEvent.last.subject.id,
+        subject_id: CalendarEvent.last.subjects.first.id,
         subject_type: 'RepositoryRow'
       }
     end
@@ -239,7 +310,7 @@ describe CalendarEventsController, type: :controller do
     end
 
     it 'incorrect id' do
-      get :update, format: :json, params: { id: -1, subject_id: CalendarEvent.last.subject.id, subject_type: 'RepositoryRow' }
+      get :update, format: :json, params: { id: -1, subject_id: CalendarEvent.last.subjects.first.id, subject_type: 'RepositoryRow' }
       expect(response).to have_http_status(:not_found)
     end
 
@@ -262,7 +333,7 @@ describe CalendarEventsController, type: :controller do
         action
         expect(response).to have_http_status(:forbidden)
         expect(response.body).not_to include(other_repository_row.name)
-        expect(event.reload.subject).to eq repository_row
+        expect(event.reload.subjects).to contain_exactly(repository_row)
       end
     end
   end

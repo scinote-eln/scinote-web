@@ -67,8 +67,8 @@ describe CalendarEventReminderJob, type: :job do
       name: 'In five hours',
       start_date: nil,
       start_datetime: starting_in_five_hours.start_datetime,
-      repository_row_id: row.id,
-      repository_row_name: 'Centrifuge A'
+      repository_row_ids: [row.id],
+      repository_row_names: ['Centrifuge A']
     )
   end
 

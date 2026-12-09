@@ -45,7 +45,7 @@ describe EquipmentBookingReminderNotification do
       expect(placeholder).to be_a NonExistantRecord
       expect(placeholder.name).to eq 'Spin cycle'
       expect(placeholder.start_datetime).to eq start_at
-      expect(placeholder.subject).to eq row
+      expect(placeholder.subjects).to eq [row]
     end
   end
 
@@ -71,6 +71,32 @@ describe EquipmentBookingReminderNotification do
       stored = { calendar_event_id: nil, name: 'Spin cycle', start_date: nil, start_datetime: start_at,
                  repository_row_id: nil, repository_row_name: 'Centrifuge B' }
       expected = "Your event Spin cycle for Centrifuge B scheduled for #{date_text} 09:30 " \
+                 'is happening within 24 hours!'
+
+      expect(described_class.with(stored).title).to eq expected
+    end
+  end
+
+  describe 'multiple items' do
+    let(:other_row) do
+      create :repository_row, name: 'Centrifuge C', repository: repository,
+                              created_by: user, last_modified_by: user
+    end
+    let(:date_text) { I18n.l(start_at, format: :full_date) }
+
+    it 'links every active item of the event' do
+      multi_event = create :calendar_event, team: team, created_by: user, subjects: [row, other_row],
+                                            name: 'Spin cycle', start_datetime: start_at, end_datetime: start_at + 1.hour
+      expected = "Your event Spin cycle for #{row_link(row)}, #{row_link(other_row)} scheduled for #{date_text} 09:30 " \
+                 'is happening within 24 hours!'
+
+      expect(described_class.with(calendar_event_id: multi_event.id).title).to eq expected
+    end
+
+    it 'lists stored items when the event is gone, linking the ones that still exist' do
+      stored = { calendar_event_id: nil, name: 'Spin cycle', start_date: nil, start_datetime: start_at,
+                 repository_row_ids: [row.id, -1], repository_row_names: [row.name, 'Removed item'] }
+      expected = "Your event Spin cycle for #{row_link(row)}, Removed item scheduled for #{date_text} 09:30 " \
                  'is happening within 24 hours!'
 
       expect(described_class.with(stored).title).to eq expected

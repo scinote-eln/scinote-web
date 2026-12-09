@@ -33,9 +33,11 @@
               <RepositoryRowSelector
                 :preSelectedRepository="repositoryId"
                 :hideRepositorySelector="true"
-                :preSelectedRows="event.repository_row_id"
-                :disableRowSelection="!!repositoryRowId"
-                @change="event.repository_row_id = $event"
+                :multiple="true"
+                :pinPreselectedRows="true"
+                :preSelectedRows="initialRowIds"
+                :disableRowSelection="lockRowSelection"
+                @change="event.repository_row_ids = $event || []"
                 dataE2e="equipmentBooking-manageEvent"
               />
             </div>
@@ -277,15 +279,20 @@ export default {
       type: Object,
       required: false
     },
-    repositoryRowId: {
-      type: Number,
-      required: false
+    repositoryRowIds: {
+      type: Array,
+      default: () => []
+    },
+    lockRowSelection: {
+      type: Boolean,
+      default: false
     }
   },
   data() {
     return {
       creating: false,
       teamId: null,
+      initialRowIds: [],
       eventTypes: [
         ['calibration', this.i18n.t('equipment_bookings.index.sidebar.event_types.calibration')],
         ['maintenance', this.i18n.t('equipment_bookings.index.sidebar.event_types.maintenance')],
@@ -294,7 +301,7 @@ export default {
       ],
       event: {
         event_name: '',
-        repository_row_id: this.repositoryRowId,
+        repository_row_ids: [...this.repositoryRowIds],
         event_type: 'equipment_booking',
         event_sub_type: 'calibration',
         start_at: null,
@@ -334,6 +341,9 @@ export default {
     }
 
     if (!this.event.description) this.event.description = '';
+
+    this.event.repository_row_ids = [...(this.event.repository_row_ids || [])];
+    this.initialRowIds = [...this.event.repository_row_ids];
 
     if (!this.event.start_at && !this.event.end_at) {
       this.setDefaultDates();
@@ -378,7 +388,7 @@ export default {
     disabled() {
       return this.event.event_name.length === 0 ||
              this.descriptionTooLong ||
-             !this.event.repository_row_id ||
+             !(this.event.repository_row_ids && this.event.repository_row_ids.length > 0) ||
              this.creating ||
              !this.event.start_at ||
              !this.event.end_at ||
@@ -465,7 +475,7 @@ export default {
     preparePayload() {
       const params = {
         name: this.event.event_name,
-        subject_id: this.event.repository_row_id,
+        subject_ids: this.event.repository_row_ids,
         subject_type: 'RepositoryRow',
         event_type: this.event.event_type,
         event_sub_type: this.event.event_sub_type,

@@ -29,12 +29,10 @@ class EquipmentBookingsController < ApplicationController
   end
 
   def assigned_users
-    calendar_events = User.joins(:calendar_events)
-                          .joins("INNER JOIN repository_rows ON
-                                  repository_rows.id = calendar_events.subject_id AND
-                                  calendar_events.subject_type = 'RepositoryRow' AND
-                                  repository_rows.archived = false")
-                          .where(repository_rows: { repository_id: @repository.id })
+    calendar_events = User.where(
+      id: CalendarEventParticipant.where(calendar_event_id: CalendarEvent.repository_filter(@repository.id).select(:id))
+                                  .select(:user_id)
+    )
 
     repository_users = @repository.users_with_permission(RepositoryPermissions::READ, current_team)
 

@@ -15,10 +15,11 @@ class Recipients::AssignedCalendarEventRecipients
 
     calendar_event = CalendarEvent.find(calendar_event_id)
 
-    case calendar_event.subject
+    subject = calendar_event.subjects.first
+    case subject
     when RepositoryRow
       User.where(id: calendar_event.users.select(:id))
-          .where(id: calendar_event.subject.repository.users_with_permission(RepositoryPermissions::READ).select(:id))
+          .where(id: subject.repository.users_with_permission(RepositoryPermissions::READ).select(:id))
     else
       calendar_event.users
     end

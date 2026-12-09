@@ -52,6 +52,7 @@ class CalendarEventReminderJob < ApplicationJob
   end
 
   def send_reminder(event, start_date:, start_datetime:)
+    subjects = event.subjects
     # we need to store some params in case of deleted events
     EquipmentBookingReminderNotification.send_notifications(
       {
@@ -59,8 +60,8 @@ class CalendarEventReminderJob < ApplicationJob
         name: event.name,
         start_date: start_date,
         start_datetime: start_datetime,
-        repository_row_id: event.subject_id,
-        repository_row_name: event.subject.name
+        repository_row_ids: subjects.map(&:id),
+        repository_row_names: subjects.map(&:name)
       }
     )
 

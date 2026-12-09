@@ -18,7 +18,7 @@
         :key="selectedRepository"
         :disabled="disabledRowSelection"
         :optionsUrl="rowsUrl"
-        :urlParams="{ repository_id: selectedRepository, excluded_ids: excludeRows, preselected_rows: (disabledRowSelection ? this.preSelectedRows : null) }"
+        :urlParams="{ repository_id: selectedRepository, excluded_ids: excludeRows, preselected_rows: ((disabledRowSelection || pinPreselectedRows) ? this.preSelectedRows : null) }"
         ajaxMethod="post"
         placeholder="Select item"
         :multiple="multiple"
@@ -84,6 +84,10 @@ export default {
       default: null
     },
     disableRowSelection: {
+      type: Boolean,
+      default: false
+    },
+    pinPreselectedRows: {
       type: Boolean,
       default: false
     },

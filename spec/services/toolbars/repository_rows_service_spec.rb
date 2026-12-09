@@ -55,13 +55,13 @@ describe Toolbars::RepositoryRowsService do
     expect(names(row)).to include('createEvent')
   end
 
-  it 'does not add createEvent for multiple rows' do
+  it 'adds createEvent for multiple rows of the same inventory' do
     allow(Repository).to receive(:equipment_booking_enabled?).and_return(true)
     without_partial_double_verification do
       # permission only exists when the equipment booking addon is loaded
       allow_any_instance_of(described_class).to receive(:can_create_equipment_bookings?).and_return(true)
     end
-    expect(names(row, create(:repository_row, repository: repository, created_by: user))).not_to include('createEvent')
+    expect(names(row, create(:repository_row, repository: repository, created_by: user))).to include('createEvent')
   end
 
   it 'hides write actions from a viewer' do

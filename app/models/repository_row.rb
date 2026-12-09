@@ -108,7 +108,10 @@ class RepositoryRow < ApplicationRecord
   has_many :storage_location_repository_rows, inverse_of: :repository_row, dependent: :destroy
   has_many :storage_locations, through: :storage_location_repository_rows
   has_many :protocol_repository_rows, dependent: :nullify
-  has_many :calendar_events, as: :subject, dependent: :destroy
+  has_many :calendar_event_subjects, as: :subject, dependent: :destroy
+  has_many :calendar_events, through: :calendar_event_subjects
+
+  after_update :unassign_from_calendar_events, if: -> { saved_change_to_attribute?(:archived, from: false, to: true) }
 
   auto_strip_attributes :name, nullify: false
   validates :name,
@@ -208,6 +211,10 @@ class RepositoryRow < ApplicationRecord
 
   def editable?
     true
+  end
+
+  def unassign_from_calendar_events
+    CalendarEventSubject.unassign_from_shared_events!(self)
   end
 
   def row_archived?
