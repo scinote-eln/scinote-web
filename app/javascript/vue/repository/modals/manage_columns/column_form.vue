@@ -172,9 +172,12 @@ export default {
       }).then((response) => {
         this.saving = false;
         this.$emit('uniqueItemNamesSaved', response.data);
-      }).catch(() => {
+      }).catch((error) => {
         this.saving = false;
-        HelperModule.flashAlertMsg(this.i18n.t('general.error'), 'danger');
+        const errors = error.response?.data || {};
+        const firstValue = Object.values(errors)[0];
+        const message = Array.isArray(firstValue) ? firstValue[0] : firstValue;
+        HelperModule.flashAlertMsg(message || this.i18n.t('general.error'), 'danger');
       });
     },
     save() {

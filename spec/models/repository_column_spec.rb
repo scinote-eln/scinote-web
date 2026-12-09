@@ -50,6 +50,55 @@ describe RepositoryColumn, type: :model do
     end
   end
 
+  describe 'unique values settings' do
+    let(:user) { create :user }
+    let(:repository) { create :repository, created_by: user }
+    let(:column) { create :repository_column, :text_type, repository: repository, created_by: user }
+    let(:row) { create :repository_row, repository: repository, created_by: user }
+    let(:archived_row) do
+      create :repository_row, repository: repository, created_by: user,
+                              archived: true, archived_on: Time.zone.now, archived_by: user
+    end
+    let!(:value) { RepositoryCell.create_with_value!(row, column, 'Lot 42', user).value }
+    let!(:archived_value) { RepositoryCell.create_with_value!(archived_row, column, 'Lot 43', user).value }
+
+    it 'adds the values of active items to the unique index when enabled' do
+      column.update!(enforce_unique: true, unique_case_sensitive: false)
+
+      expect(value.reload).to have_attributes(unique_column_id: column.id, unique_case_sensitive: false)
+      expect(archived_value.reload).to have_attributes(unique_column_id: nil, unique_case_sensitive: false)
+    end
+
+    it 'removes the values from the unique index when disabled' do
+      column.update!(enforce_unique: true)
+      column.update!(enforce_unique: false)
+
+      expect(value.reload).to have_attributes(unique_column_id: nil, unique_case_sensitive: false)
+    end
+
+    context 'with duplicate values' do
+      before do
+        RepositoryCell.create_with_value!(create(:repository_row, repository: repository, created_by: user),
+                                          column, 'lot 42', user)
+      end
+
+      it 'cannot be enabled case insensitively' do
+        expect(column.update(enforce_unique: true, unique_case_sensitive: false)).to be false
+        expect(column.errors.of_kind?(:enforce_unique, :duplicates_exist)).to be true
+      end
+
+      it 'can be enabled case sensitively' do
+        expect(column.update(enforce_unique: true, unique_case_sensitive: true)).to be true
+      end
+
+      it 'cannot be made case insensitive' do
+        column.update!(enforce_unique: true, unique_case_sensitive: true)
+
+        expect(column.update(unique_case_sensitive: false)).to be false
+      end
+    end
+  end
+
   describe '.delimiter_char' do
     context 'when is set' do
       before do

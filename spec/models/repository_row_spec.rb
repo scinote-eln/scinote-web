@@ -79,11 +79,18 @@ describe RepositoryRow, type: :model do
         end
       end
 
-      it 'counts archived items as existing names' do
+      it 'ignores archived items' do
         existing_row.update!(archived: true, archived_on: Time.zone.now, archived_by: user)
         new_row.name = 'Sample A'
 
-        expect(new_row).not_to be_valid
+        expect(new_row).to be_valid
+      end
+
+      it 'rejects restoring an archived item whose name is taken' do
+        existing_row.update!(archived: true, archived_on: Time.zone.now, archived_by: user)
+        create :repository_row, name: 'Sample A', repository: repository, created_by: user
+
+        expect { existing_row.restore!(user) }.to raise_error(ActiveRecord::RecordInvalid)
       end
 
       it 'allows a different name' do
@@ -103,7 +110,8 @@ describe RepositoryRow, type: :model do
       it 'does not block saving an existing row whose name did not change' do
         repository.update!(enforce_unique_item_names: false)
         duplicate = create :repository_row, name: 'Sample A', repository: repository, created_by: user
-        repository.update!(enforce_unique_item_names: true)
+        # Skip callbacks, since enabling the setting with duplicates present fails on the unique index
+        repository.update_column(:enforce_unique_item_names, true)
 
         duplicate.reload.last_modified_by = user
         expect(duplicate).to be_valid
@@ -122,6 +130,49 @@ describe RepositoryRow, type: :model do
 
         expect(new_row).to be_valid
       end
+    end
+  end
+
+  describe 'unique text values on archive' do
+    let(:user) { create :user }
+    let(:repository) { create :repository, created_by: user }
+    let(:column) { create :repository_column, :text_type, repository: repository, created_by: user, enforce_unique: true }
+    let(:row) { create :repository_row, repository: repository, created_by: user }
+    let!(:value) { RepositoryCell.create_with_value!(row, column, 'Lot 42', user).value }
+
+    it 'removes the values from the unique index when archived and adds them back when restored' do
+      row.archive!(user)
+      expect(value.reload.unique_column_id).to be_nil
+
+      row.restore!(user)
+      expect(value.reload.unique_column_id).to eq(column.id)
+    end
+  end
+
+  describe 'unique name settings' do
+    let(:user) { create :user }
+    let(:repository) { create :repository, created_by: user, enforce_unique_item_names: true }
+
+    it 'copies the inventory settings on create' do
+      repository.update!(unique_item_names_case_sensitive: true)
+      row = create :repository_row, repository: repository, created_by: user
+
+      expect(row).to have_attributes(enforce_unique_name: true, unique_name_case_sensitive: true)
+    end
+
+    it 'overrides settings passed in with the attributes' do
+      repository.update!(enforce_unique_item_names: false)
+      row = create :repository_row, repository: repository, created_by: user,
+                                    enforce_unique_name: true, unique_name_case_sensitive: true
+
+      expect(row).to have_attributes(enforce_unique_name: false, unique_name_case_sensitive: false)
+    end
+
+    it 'does not enforce names in snapshots' do
+      snapshot = create :repository_snapshot, original_repository: repository, created_by: user
+      row = create :repository_row, repository: snapshot, created_by: user
+
+      expect(row.enforce_unique_name).to be false
     end
   end
 

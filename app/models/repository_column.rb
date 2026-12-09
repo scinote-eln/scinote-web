@@ -38,9 +38,11 @@ class RepositoryColumn < ApplicationRecord
             uniqueness: { scope: :repository_id, case_sensitive: true }
   validates :name, :data_type, :repository, :created_by, presence: true
   validate :mandatory_not_allowed_for_stock, if: -> { mandatory? && will_save_change_to_mandatory? }
+  validate :no_duplicate_values, if: :uniqueness_tightened?
 
 
   after_update :clear_hidden_repository_cell_reminders
+  after_update :sync_unique_text_values, if: :uniqueness_settings_changed?
 
   before_destroy :nulify_stock_consumption
   after_commit :schedule_duplicates_scan, on: :update, if: :uniqueness_settings_changed?
@@ -127,6 +129,39 @@ class RepositoryColumn < ApplicationRecord
 
     before, after = saved_change_to_metadata.map { |metadata| metadata.to_h.stringify_keys.slice(*UNIQUENESS_METADATA_KEYS) }
     before != after
+  end
+
+  # Enabling uniqueness or making it case insensitive can turn existing values into duplicates
+  def uniqueness_tightened?
+    return false if new_record? || !repository_text_value? || !enforce_unique? || !will_save_change_to_metadata?
+
+    before = attribute_in_database(:metadata).to_h.stringify_keys
+    was_enforced = before['enforce_unique'] == true
+    was_case_sensitive = before['unique_case_sensitive'] != false
+    !was_enforced || (was_case_sensitive && !unique_case_sensitive?)
+  end
+
+  def no_duplicate_values
+    return unless repository.is_a?(Repository)
+    return unless RepositoryRows::DuplicatesScanService.new(repository).text_duplicates?(self)
+
+    errors.add(:enforce_unique, :duplicates_exist)
+  end
+
+  def sync_unique_text_values
+    return unless repository.is_a?(Repository)
+
+    text_values = RepositoryTextValue.joins(:repository_cell).where(repository_cells: { repository_column_id: id })
+    unless enforce_unique?
+      text_values.update_all(unique_column_id: nil, unique_case_sensitive: false)
+      return
+    end
+
+    # Case flag first, so values only enter the index with their final key
+    text_values.update_all(unique_case_sensitive: unique_case_sensitive?)
+    text_values.joins(repository_cell: :repository_row)
+               .where(unique_column_id: nil, repository_rows: { archived: false })
+               .update_all(unique_column_id: id)
   end
 
   def schedule_duplicates_scan

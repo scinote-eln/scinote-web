@@ -71,10 +71,22 @@ describe RepositoryTextValue, type: :model do
         end
       end
 
-      it 'counts values of archived items' do
+      it 'ignores values of archived items' do
         row.update!(archived: true, archived_on: Time.zone.now, archived_by: user)
 
-        expect(build_value('Lot 42')).not_to be_valid
+        expect(build_value('Lot 42')).to be_valid
+      end
+
+      it 'copies the column settings on create' do
+        expect(existing_cell.value).to have_attributes(unique_column_id: column.id, unique_case_sensitive: true)
+      end
+
+      it 'leaves values of archived items out of the unique index' do
+        other_row.update!(archived: true, archived_on: Time.zone.now, archived_by: user)
+        value = build_value('Lot 42')
+        value.save!
+
+        expect(value.unique_column_id).to be_nil
       end
 
       it 'allows a different value' do
@@ -103,7 +115,8 @@ describe RepositoryTextValue, type: :model do
       it 'does not block saving an existing value that did not change' do
         column.update!(enforce_unique: false)
         duplicate_cell = RepositoryCell.create_with_value!(other_row, column, 'Lot 42', user)
-        column.update!(enforce_unique: true)
+        # Skip callbacks, since enabling the setting with duplicates present fails on the unique index
+        column.update_column(:metadata, column.metadata.merge('enforce_unique' => true))
 
         duplicate_value = duplicate_cell.value.reload
         duplicate_value.last_modified_by = user

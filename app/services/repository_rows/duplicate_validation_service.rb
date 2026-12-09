@@ -49,10 +49,17 @@ module RepositoryRows
     def duplicate_names_taken?
       return false unless @repository.is_a?(Repository) && @repository.enforce_unique_item_names?
 
-      names = @repository_rows.map { |row| self.class.duplicate_name(row.name).strip.downcase }
+      names = @repository_rows.map { |row| unique_name_key(self.class.duplicate_name(row.name).strip) }
       return true if names.uniq.size != names.size
 
-      @repository.repository_rows.exists?(['LOWER(repository_rows.name) IN (?)', names])
+      @repository.repository_rows
+                 .active
+                 .where(enforce_unique_name: true)
+                 .exists?(["#{RepositoryRow::UNIQUE_NAME_KEY_SQL} IN (?)", names])
+    end
+
+    def unique_name_key(name)
+      @repository.unique_item_names_case_sensitive? ? name : name.downcase
     end
 
     def filled_unique_column_ids

@@ -32,12 +32,14 @@ class Repository < RepositoryBase
   before_destroy :refresh_report_references_on_destroy, prepend: true
   after_save :unassign_unshared_items, if: :saved_change_to_permission_level
   after_save :unlink_unshared_items, if: -> { saved_change_to_permission_level? && !globally_shared? }
+  after_update :sync_unique_name_settings, if: :unique_item_names_settings_changed?
   after_commit :schedule_duplicates_scan, on: :update, if: :unique_item_names_settings_changed?
 
   validates :name,
             presence: true,
             uniqueness: { scope: :team_id, case_sensitive: false },
             length: { maximum: Constants::NAME_MAX_LENGTH }
+  validate :no_duplicate_item_names, if: :unique_item_names_tightened?
 
   scope :active, -> { where(archived: false) }
   scope :archived, -> { where(archived: true) }
@@ -206,6 +208,25 @@ class Repository < RepositoryBase
 
   def unique_item_names_settings_changed?
     saved_change_to_enforce_unique_item_names? || saved_change_to_unique_item_names_case_sensitive?
+  end
+
+  # Enabling uniqueness or making it case insensitive can turn existing names into duplicates
+  def unique_item_names_tightened?
+    return false if new_record? || !enforce_unique_item_names?
+
+    will_save_change_to_enforce_unique_item_names? ||
+      (will_save_change_to_unique_item_names_case_sensitive? && !unique_item_names_case_sensitive?)
+  end
+
+  def no_duplicate_item_names
+    return unless RepositoryRows::DuplicatesScanService.new(self).name_duplicates?
+
+    errors.add(:enforce_unique_item_names, :duplicates_exist)
+  end
+
+  def sync_unique_name_settings
+    repository_rows.update_all(enforce_unique_name: enforce_unique_item_names?,
+                               unique_name_case_sensitive: enforce_unique_item_names? && unique_item_names_case_sensitive?)
   end
 
   def schedule_duplicates_scan
