@@ -424,14 +424,45 @@ ALTER SEQUENCE public.calendar_event_participants_id_seq OWNED BY public.calenda
 
 
 --
+-- Name: calendar_event_subjects; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.calendar_event_subjects (
+    id bigint NOT NULL,
+    calendar_event_id bigint NOT NULL,
+    subject_type character varying NOT NULL,
+    subject_id bigint NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: calendar_event_subjects_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.calendar_event_subjects_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: calendar_event_subjects_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.calendar_event_subjects_id_seq OWNED BY public.calendar_event_subjects.id;
+
+
+--
 -- Name: calendar_events; Type: TABLE; Schema: public; Owner: -
 --
 
 CREATE TABLE public.calendar_events (
     id bigint NOT NULL,
     name character varying,
-    subject_type character varying NOT NULL,
-    subject_id bigint NOT NULL,
     team_id bigint NOT NULL,
     start_datetime timestamp(6) without time zone,
     end_datetime timestamp(6) without time zone,
@@ -4325,6 +4356,13 @@ ALTER TABLE ONLY public.calendar_event_participants ALTER COLUMN id SET DEFAULT 
 
 
 --
+-- Name: calendar_event_subjects id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_event_subjects ALTER COLUMN id SET DEFAULT nextval('public.calendar_event_subjects_id_seq'::regclass);
+
+
+--
 -- Name: calendar_events id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -5131,6 +5169,14 @@ ALTER TABLE ONLY public.assets
 
 ALTER TABLE ONLY public.calendar_event_participants
     ADD CONSTRAINT calendar_event_participants_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: calendar_event_subjects calendar_event_subjects_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_event_subjects
+    ADD CONSTRAINT calendar_event_subjects_pkey PRIMARY KEY (id);
 
 
 --
@@ -6211,6 +6257,20 @@ CREATE INDEX index_calendar_event_participants_on_user_id ON public.calendar_eve
 
 
 --
+-- Name: index_calendar_event_subjects_on_event_and_subject; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_calendar_event_subjects_on_event_and_subject ON public.calendar_event_subjects USING btree (calendar_event_id, subject_type, subject_id);
+
+
+--
+-- Name: index_calendar_event_subjects_on_subject; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_calendar_event_subjects_on_subject ON public.calendar_event_subjects USING btree (subject_type, subject_id);
+
+
+--
 -- Name: index_calendar_events_on_created_by_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -6229,13 +6289,6 @@ CREATE INDEX index_calendar_events_on_event_sub_type ON public.calendar_events U
 --
 
 CREATE INDEX index_calendar_events_on_event_type ON public.calendar_events USING btree (event_type);
-
-
---
--- Name: index_calendar_events_on_subject; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_calendar_events_on_subject ON public.calendar_events USING btree (subject_type, subject_id);
 
 
 --
@@ -9596,6 +9649,14 @@ ALTER TABLE ONLY public.step_results
 
 
 --
+-- Name: calendar_event_subjects fk_rails_3f91001dde; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_event_subjects
+    ADD CONSTRAINT fk_rails_3f91001dde FOREIGN KEY (calendar_event_id) REFERENCES public.calendar_events(id);
+
+
+--
 -- Name: form_fields fk_rails_41d7069877; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -11130,6 +11191,7 @@ ALTER TABLE ONLY public.projects
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261208100000'),
 ('20261202100000'),
 ('20261016090734'),
 ('20261007123511'),

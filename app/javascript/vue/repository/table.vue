@@ -91,11 +91,11 @@
         @reloadTable="reloadingTable = true"
         @close="assignToTasksModalRows = null"/>
       <CreateEventModal
-        v-if="createEventModalRow"
+        v-if="createEventModalRows"
         :repositoryId="repositoryId"
-        :repositoryRowId="createEventModalRow"
-        @event:created="createEventModalRow = null"
-        @close="createEventModalRow = null"/>
+        :repositoryRowIds="createEventModalRows"
+        @event:created="createEventModalRows = null"
+        @close="createEventModalRows = null"/>
       <ConfirmationModal
         :title="i18n.t('repositories.modal_delete_record.title')"
         :description="deleteRowsDescription"
@@ -177,7 +177,7 @@ export default {
     exportParams: null,
     exportStockConsumptionRows: null,
     printLabelRows: null,
-    createEventModalRow: null,
+    createEventModalRows: null,
     currentPageRows: [],
     activeFilter: [],
     newRowTemplate: {
@@ -358,7 +358,7 @@ export default {
       this.exportStockConsumptionRows = rows.map((row) => ( row.id ));
     },
     createEvent(_e, rows) {
-      this.createEventModalRow = parseInt(rows[0].id, 10);
+      this.createEventModalRows = rows.map((row) => parseInt(row.id, 10));
     },
     archiveRows(_e, rows) {
       const rowIds = rows.map((row) => row.id);

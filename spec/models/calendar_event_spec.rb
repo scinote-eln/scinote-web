@@ -24,38 +24,100 @@ describe CalendarEvent, type: :model do
     it { should have_db_column :start_datetime }
     it { should have_db_column :start_date }
     it { should have_db_column :end_date }
-    it { should have_db_column :subject_id }
-    it { should have_db_column :subject_type }
   end
 
   describe 'Relations' do
     it { should belong_to(:created_by).class_name('User') }
     it { should belong_to(:team).class_name('Team') }
-    it { should belong_to(:subject) }
+    it { should have_many :calendar_event_subjects }
     it { should have_many :calendar_event_participants }
     it { should have_many :users }
   end
 
-  describe "polymorphic subject and connected destroys" do
-    let(:repository_row) { create(:repository_row) }
+  describe 'inventory items and connected destroys' do
     let(:user) { create(:user) }
     let(:team) { create(:team) }
+    let(:repository) { create(:repository, team: team, created_by: user) }
+    let(:repository_row) { create(:repository_row, repository: repository, created_by: user) }
+    let(:other_row) { create(:repository_row, repository: repository, created_by: user) }
 
-    it "can belong to a RepositoryRow" do
-      event = CalendarEvent.create!(subject: repository_row, team: team, created_by: user, event_type: :equipment_booking)
-
-      expect(event.subject).to eq(repository_row)
-      expect(event.subject_type).to eq("RepositoryRow")
+    def create_event(*rows)
+      create(:calendar_event, team: team, created_by: user, subjects: rows)
     end
 
-    it "destroys associated team" do
-      event = CalendarEvent.create!(subject: repository_row, team: team, created_by: user, event_type: :equipment_booking)
+    it 'can have multiple items' do
+      event = create_event(repository_row, other_row)
+
+      expect(event.subjects).to contain_exactly(repository_row, other_row)
+      expect(repository_row.calendar_events).to include(event)
+      expect(other_row.calendar_events).to include(event)
+    end
+
+    it 'is invalid without items' do
+      event = build(:calendar_event, team: team, created_by: user)
+      event.calendar_event_subjects.clear
+
+      expect(event).not_to be_valid
+    end
+
+    it 'is invalid with items from different inventories' do
+      foreign_row = create(:repository_row)
+      event = build(:calendar_event, team: team, created_by: user, subjects: [repository_row, foreign_row])
+
+      expect(event).not_to be_valid
+    end
+
+    it 'destroys associated team' do
+      create_event(repository_row)
       expect { team.destroy }.to change(CalendarEvent, :count).by(-1)
     end
 
-     it "destroys associated subject" do
-      event = CalendarEvent.create!(subject: repository_row, team: team, created_by: user, event_type: :equipment_booking)
+    it 'destroys the event when its only item is destroyed' do
+      create_event(repository_row)
       expect { repository_row.destroy }.to change(CalendarEvent, :count).by(-1)
+    end
+
+    it 'keeps the event for remaining items when one item is destroyed' do
+      event = create_event(repository_row, other_row)
+
+      expect { repository_row.destroy }.not_to change(CalendarEvent, :count)
+      expect(event.reload.subjects).to contain_exactly(other_row)
+    end
+
+    it 'unassigns an archived item from events that have other items' do
+      event = create_event(repository_row, other_row)
+
+      repository_row.archive!(user)
+
+      expect(event.reload.subjects).to contain_exactly(other_row)
+      expect(CalendarEvent.repository_filter(repository.id).to_a).to eq [event]
+    end
+
+    it 'keeps the last item assigned when it is archived and hides the event' do
+      event = create_event(repository_row)
+
+      repository_row.archive!(user)
+
+      expect(event.reload.subjects).to contain_exactly(repository_row)
+      expect(CalendarEvent.with_active_repository_rows).not_to include(event)
+
+      repository_row.restore!(user)
+      expect(CalendarEvent.with_active_repository_rows).to include(event)
+    end
+
+    it 'does not unassign items when the whole inventory is archived' do
+      event = create_event(repository_row, other_row)
+
+      repository.archive!(user)
+
+      expect(event.reload.subjects).to contain_exactly(repository_row, other_row)
+      expect(CalendarEvent.with_active_repository_rows).not_to include(event)
+    end
+
+    it 'filters by any of its items' do
+      event = create_event(repository_row, other_row)
+
+      expect(CalendarEvent.repository_rows_filter([other_row.id])).to include(event)
     end
   end
 

@@ -45,7 +45,8 @@
       <manageEventModal
         v-if="createEvent"
         :repositoryId="repository.id"
-        :repositoryRowId="repositoryRow.id"
+        :repositoryRowIds="[repositoryRow.id]"
+        :lockRowSelection="true"
         @close="createEvent = false"
         @event:created="createEvent = false; this.reloadEvents()"
       ></manageEventModal>

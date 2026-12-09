@@ -158,12 +158,16 @@ import escapeHtml from '../shared/escape_html.js';
                 h('i', { class: 'sn-icon sn-icon-user' }),
                 h('span', {}, calendarEvent.attributes.users.map(user => user.name).join(', '))
               ]),
-              calendarEvent.attributes.subject && h('div', { class: 'flex items-center gap-2' }, [
+              calendarEvent.attributes.subjects && calendarEvent.attributes.subjects.length > 0 && h('div', { class: 'flex items-start gap-2 mb-2' }, [
                 h('i', { class: 'sn-icon sn-icon-inventory' }),
-                h('a', {
-                  class: 'hover:no-underline record-info-link truncate block cursor-pointer',
-                  href: calendarEvent.attributes.subject.url},
-                `${calendarEvent.attributes.subject.name} (${calendarEvent.attributes.subject.code})`)
+                h('div', { class: 'grow min-w-0 break-words' },
+                  calendarEvent.attributes.subjects.flatMap((row, index) => [
+                    index > 0 && h('span', { class: 'mx-1 text-sn-grey' }, '|'),
+                    h('a', {
+                      class: 'hover:no-underline record-info-link cursor-pointer',
+                      href: row.url
+                    }, `${row.name} ${row.code}`)
+                  ]).filter(Boolean))
               ]),
               calendarEvent.attributes.description && h('div', { class: 'flex gap-2 mt-2' }, [
                 h('i', { class: 'sn-icon sn-icon-info' }),
@@ -280,6 +284,12 @@ import escapeHtml from '../shared/escape_html.js';
       recurringIcon() {
         return '<i class="sn-icon sn-icon-refresh sx__event-icon sx__recurring-icon" data-e2e="e2e-IC-equipmentBooking-recurring"></i>';
       },
+      itemsLabel(repositoryRows) {
+        if (!repositoryRows || repositoryRows.length === 0) return '';
+        if (repositoryRows.length === 1) return escapeHtml(repositoryRows[0].name);
+
+        return escapeHtml(this.i18n.t('equipment_bookings.index.items_count', { count: repositoryRows.length }));
+      },
       convertRawDateStringToString(date) {
         return date.toString().replace('T', ' ').substring(0, 16);
       },
@@ -303,7 +313,7 @@ import escapeHtml from '../shared/escape_html.js';
           event_sub_type: 'calibration',
           full_day: false,
           users: [],
-          repository_row_id: null,
+          repository_row_ids: [],
           description: ''
         }
       },
@@ -316,7 +326,7 @@ import escapeHtml from '../shared/escape_html.js';
           event_type: event.attributes.event_type,
           full_day: event.attributes.full_day,
           users: event.attributes.users.map(user => user.id),
-          repository_row_id: event.attributes.subject.id,
+          repository_row_ids: event.attributes.subjects.map(row => row.id),
           event_sub_type: event.attributes.event_sub_type,
           description: event.attributes.description || ''
         }
@@ -330,7 +340,7 @@ import escapeHtml from '../shared/escape_html.js';
           event_type: event.attributes.event_type,
           full_day: event.attributes.full_day,
           users: event.attributes.users.map(user => user.id),
-          repository_row_id: event.attributes.subject.id,
+          repository_row_ids: event.attributes.subjects.map(row => row.id),
           event_sub_type: event.attributes.event_sub_type,
           description: event.attributes.description || '',
           frequency: event.attributes.frequency,
@@ -374,17 +384,21 @@ import escapeHtml from '../shared/escape_html.js';
               }
 
               const rrule = this.buildRRule(event.attributes);
+              const itemsLabel = this.itemsLabel(event.attributes.subjects);
+              const itemsMonthGrid = itemsLabel ? ` <span class="sx__event-items">· ${itemsLabel}</span>` : '';
+              const itemsTimeGrid = itemsLabel ? `<div class="sx__time-grid-event-items truncate">${itemsLabel}</div>` : '';
               const recurringIcon = rrule ? this.recurringIcon() : '';
 
               const startTime = event.attributes.start_at_formatted.split(' ')[event.attributes.start_at_formatted.split(' ').length - 1]
               const endTime = event.attributes.end_at_formatted.split(' ')[event.attributes.end_at_formatted.split(' ').length - 1]
 
               if (event.attributes.full_day) {
-                labelMonthGrid = `${recurringIcon}${escapeHtml(event.attributes.name)}`;
-                labelTimeGrid = `<div class="sx__time-grid-event-title">${recurringIcon}${escapeHtml(event.attributes.name)}</div>`;
+                labelMonthGrid = `${recurringIcon}${escapeHtml(event.attributes.name)}${itemsMonthGrid}`;
+                labelTimeGrid = `<div class="sx__time-grid-event-title">${recurringIcon}${escapeHtml(event.attributes.name)}</div>${itemsTimeGrid}`;
               } else {
-                labelMonthGrid = `${recurringIcon}${startTime} ${escapeHtml(event.attributes.name)}`;
+                labelMonthGrid = `${recurringIcon}${startTime} ${escapeHtml(event.attributes.name)}${itemsMonthGrid}`;
                 labelTimeGrid = `<div class="sx__time-grid-event-title">${recurringIcon}${escapeHtml(event.attributes.name)}</div>
+                                 ${itemsTimeGrid}
                                  <div class="sx__time-grid-event-time">
                                    <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" class="sx__event-icon"><g id="SVGRepo_bgCarrier" stroke-width="0"></g><g id="SVGRepo_tracerCarrier" stroke-linecap="round" stroke-linejoin="round"></g><g id="SVGRepo_iconCarrier"><path d="M12 8V12L15 15" stroke="var(--sx-color-on-calibration-container)" stroke-width="2" stroke-linecap="round"></path><circle cx="12" cy="12" r="9" stroke="var(--sx-color-on-calibration-container)" stroke-width="2"></circle></g></svg>
                                    ${startTime} - ${endTime}

@@ -5,7 +5,7 @@ class CalendarEventSerializer < ActiveModel::Serializer
   include InputSanitizeHelper
 
   attributes :id, :name, :full_day, :created_by_name, :event_type, :event_sub_type,
-             :start_at_string, :end_at_string, :urls, :subject, :start_at_formatted, :end_at_formatted, :users,
+             :start_at_string, :end_at_string, :urls, :subjects, :start_at_formatted, :end_at_formatted, :users,
              :description, :frequency, :interval, :interval_unit, :repeat_count, :repeat_until
 
   def full_day
@@ -55,10 +55,12 @@ class CalendarEventSerializer < ActiveModel::Serializer
     end
   end
 
-  def subject
-    case object.subject
-    when RepositoryRow
-      RepositoryRowSerializer.new(object.subject)
+  def subjects
+    object.subjects.filter_map do |subject|
+      case subject
+      when RepositoryRow
+        RepositoryRowSerializer.new(subject)
+      end
     end
   end
 
