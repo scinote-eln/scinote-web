@@ -66,6 +66,7 @@
                   size="mb"
                   :error="event.start_at && event.end_at && notValidDates"
                   :clearable="false"
+                  :week-start="weekStart"
                   dataE2e="e2e-DP-equipmentBooking-manageEvent-startDate"
                 />
               </div>
@@ -84,6 +85,7 @@
                   size="mb"
                   :clearable="false"
                   :error="event.start_at && event.end_at && notValidDates"
+                  :week-start="weekStart"
                   dataE2e="e2e-DP-equipmentBooking-manageEvent-endDate"
                 />
               </div>
@@ -181,6 +183,7 @@
                     size="mb"
                     :clearable="false"
                     :error="!validRepeatUntil"
+                    :week-start="weekStart"
                     dataE2e="e2e-DP-equipmentBooking-manageEvent-repeatUntil"
                   />
                 </div>
@@ -286,6 +289,10 @@ export default {
     lockRowSelection: {
       type: Boolean,
       default: false
+    },
+    weekStart: {
+      type: Number,
+      default: 0
     }
   },
   data() {
