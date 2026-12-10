@@ -22,6 +22,13 @@ module Api
 
       include TimestampableModel
 
+      link(:self, if: -> { instance_options[:entity_links] }) do
+        experiment = object.experiment
+        api_v1_team_project_experiment_task_url(
+          experiment.project.team_id, experiment.project_id, experiment.id, object.id
+        )
+      end
+
       def status_id
         object.my_module_status_id
       end
