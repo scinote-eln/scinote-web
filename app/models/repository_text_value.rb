@@ -12,6 +12,7 @@ class RepositoryTextValue < ApplicationRecord
   has_one :repository_cell, as: :value, dependent: :destroy, touch: true
   accepts_nested_attributes_for :repository_cell
 
+  before_create :copy_unique_settings
   before_save -> { self.has_smart_annotation = data.match?(SmartAnnotations::TagToHtml::ALL_REGEX) }, if: -> { data_changed? }
 
   validates :repository_cell, presence: true
@@ -22,6 +23,9 @@ class RepositoryTextValue < ApplicationRecord
   after_commit :refresh_duplicate_flag, on: %i(update destroy)
 
   SORTABLE_COLUMN_NAME = 'repository_text_values.data'
+  # Must match the expression of index_repository_text_values_on_unique_data
+  UNIQUE_DATA_KEY_SQL = 'MD5(CASE WHEN repository_text_values.unique_case_sensitive THEN repository_text_values.data ' \
+                        'ELSE LOWER(repository_text_values.data) END)'
 
   def formatted
     data
@@ -93,18 +97,30 @@ class RepositoryTextValue < ApplicationRecord
     RepositoryRow.find_by(id: @cell_row.id)&.refresh_duplicate_flag!(@former_duplicate_ids.to_a)
   end
 
+  def unique_column
+    column = repository_cell.repository_column
+    column if column.enforce_unique? && column.repository.is_a?(Repository)
+  end
+
+  def copy_unique_settings
+    column = unique_column
+    self.unique_column_id = column && !repository_cell.repository_row.row_archived? ? column.id : nil
+    self.unique_case_sensitive = column.present? && column.unique_case_sensitive?
+  end
+
   def data_unique_in_column
     return unless RepositoryBase.inventory_integrity_enabled?
     return if data.blank?
+    # Missing cell, column or row is reported by the presence validations
+    return if repository_cell&.repository_column.nil? || repository_cell.repository_row.nil?
 
-    column = repository_cell&.repository_column
-    return unless column&.enforce_unique? && column.repository.is_a?(Repository)
+    column = unique_column
+    return unless column
+    return if repository_cell.repository_row.row_archived?
 
-    value = data.strip
-    duplicates = RepositoryTextValue.joins(:repository_cell)
-                                    .where(repository_cells: { repository_column_id: column.id })
-                                    .where('LOWER(repository_text_values.data) = LOWER(?)', value)
-    duplicates = duplicates.where(repository_text_values: { data: value }) if column.unique_case_sensitive?
+    value_key = column.unique_case_sensitive? ? 'MD5(?)' : 'MD5(LOWER(?))'
+    duplicates = RepositoryTextValue.where(unique_column_id: column.id)
+                                    .where("#{UNIQUE_DATA_KEY_SQL} = #{value_key}", data.strip)
     duplicates = duplicates.where.not(id: id) if persisted?
 
     errors.add(:data, :not_unique) if duplicates.exists?

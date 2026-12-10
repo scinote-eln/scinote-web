@@ -10,7 +10,7 @@ module RepositoryActions
           row.restore!(@user)
           log_activity(:restore_inventory_item, row) if @log_activities
         end
-      rescue ActiveRecord::RecordInvalid
+      rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique
         @errors[:restoring_error] = I18n.t('repositories.restore_records.unsuccess_flash', repository: @repository.name)
         raise ActiveRecord::Rollback
       end

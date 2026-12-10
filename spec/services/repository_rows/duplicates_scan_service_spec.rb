@@ -16,6 +16,12 @@ describe RepositoryRows::DuplicatesScanService do
     repository.update_columns(enforce_unique_item_names: true, unique_item_names_case_sensitive: case_sensitive)
   end
 
+  # Skips validations and callbacks, which refuse to enforce uniqueness while duplicates exist
+  def enforce_unique_values(column, case_sensitive: true)
+    column.update_columns(metadata: column.metadata.merge('enforce_unique' => true,
+                                                          'unique_case_sensitive' => case_sensitive))
+  end
+
   describe 'Name column' do
     let!(:first) { create_row('Sample') }
     let!(:second) { create_row('  sample ') }
@@ -64,13 +70,13 @@ describe RepositoryRows::DuplicatesScanService do
     end
 
     it 'only scans columns with enforced uniqueness' do
-      column.update!(enforce_unique: true, unique_case_sensitive: false)
+      enforce_unique_values(column, case_sensitive: false)
 
       expect(result).to contain_exactly(first.id, second.id)
     end
 
     it 'respects case sensitivity of the column' do
-      column.update!(enforce_unique: true, unique_case_sensitive: true)
+      enforce_unique_values(column, case_sensitive: true)
 
       expect(result).to be_empty
     end
@@ -78,10 +84,17 @@ describe RepositoryRows::DuplicatesScanService do
     it 'lists an item duplicated in several columns once' do
       enforce_unique_names
       first.update_columns(name: 'B')
-      column.update!(enforce_unique: true, unique_case_sensitive: false)
-      other_column.update!(enforce_unique: true)
+      enforce_unique_values(column, case_sensitive: false)
+      enforce_unique_values(other_column)
 
       expect(result).to contain_exactly(first.id, second.id, third.id)
+    end
+
+    it 'does not match values from other columns of the same item' do
+      RepositoryCell.create_with_value!(second, other_column, 'Lot 43', user)
+      enforce_unique_values(column)
+
+      expect(result).to be_empty
     end
   end
 end

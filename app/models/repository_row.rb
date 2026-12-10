@@ -10,6 +10,9 @@ class RepositoryRow < ApplicationRecord
   include PrefixedIdModel
 
   SEARCHABLE_ATTRIBUTES = ['repository_rows.name', 'users.full_name', RepositoryRow::PREFIXED_ID_SQL, :children].freeze
+  # Must match the expression of index_repository_rows_on_unique_name
+  UNIQUE_NAME_KEY_SQL = 'CASE WHEN repository_rows.unique_name_case_sensitive THEN repository_rows.name ' \
+                        'ELSE LOWER(repository_rows.name) END'
 
   belongs_to :repository, class_name: 'RepositoryBase', counter_cache: :repository_rows_count
   delegate :team, to: :repository
@@ -114,7 +117,10 @@ class RepositoryRow < ApplicationRecord
   validates :name,
             presence: true,
             length: { maximum: Constants::NAME_MAX_LENGTH }
-  validate :name_unique_in_repository, if: -> { new_record? || will_save_change_to_name? }
+  validate :name_unique_in_repository,
+           if: -> { !row_archived? && (new_record? || will_save_change_to_name? || will_save_change_to_archived?) }
+  before_create :copy_unique_name_settings
+  after_update :sync_unique_text_values, if: :saved_change_to_archived?
   before_update :remember_duplicates, if: -> { duplicated? && (will_save_change_to_name? || will_save_change_to_archived?) }
   before_destroy :remember_duplicates, prepend: true, if: :duplicated?
   after_commit :refresh_duplicate_flags, on: %i(update destroy), if: :duplicated?
@@ -321,14 +327,39 @@ class RepositoryRow < ApplicationRecord
     refresh_duplicate_flag!(@former_duplicate_ids.to_a)
   end
 
+  def copy_unique_name_settings
+    enforced = repository.is_a?(Repository) && repository.enforce_unique_item_names?
+    self.enforce_unique_name = enforced
+    self.unique_name_case_sensitive = enforced && repository.unique_item_names_case_sensitive?
+  end
+
   def name_unique_in_repository
     return unless RepositoryBase.inventory_integrity_enabled?
     return unless repository.is_a?(Repository) && repository.enforce_unique_item_names?
 
-    value = name.to_s.strip
-    duplicates = repository.repository_rows.where.not(id: id).where('LOWER(repository_rows.name) = LOWER(?)', value)
-    duplicates = duplicates.where(name: value) if repository.unique_item_names_case_sensitive?
+    value_key = repository.unique_item_names_case_sensitive? ? '?' : 'LOWER(?)'
+    duplicates = repository.repository_rows
+                           .active
+                           .where(enforce_unique_name: true)
+                           .where.not(id: id)
+                           .where("#{UNIQUE_NAME_KEY_SQL} = #{value_key}", name.to_s.strip)
 
     errors.add(:name, :not_unique) if duplicates.exists?
+  end
+
+  def sync_unique_text_values
+    if row_archived?
+      repository_text_values.update_all(unique_column_id: nil)
+      return
+    end
+    return unless repository.is_a?(Repository)
+
+    repository.repository_columns
+              .where(data_type: Extends::REPOSITORY_DATA_TYPES[:RepositoryTextValue])
+              .select(&:enforce_unique?)
+              .each do |column|
+      repository_text_values.where(repository_cells: { repository_column_id: column.id })
+                            .update_all(unique_column_id: column.id)
+    end
   end
 end
