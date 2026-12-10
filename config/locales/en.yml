@@ -3227,6 +3227,7 @@ en:
       upcoming_events: 'Upcoming'
       past_events: 'Past'
       show_more: 'Show more'
+      edit_event: 'Edit event'
       no_events: 'No events scheduled'
   repository_stock_values:
     manage_modal:
