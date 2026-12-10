@@ -1272,6 +1272,15 @@ Rails.application.routes.draw do
           end
 
           resources :user_roles, only: :index
+          if Rails.configuration.x.core_api_entities_enabled
+            namespace :entities do
+              resources :projects, only: %i(index show)
+              resources :experiments, only: %i(index show)
+              resources :tasks, only: %i(index show)
+              resources :inventories, only: %i(index show)
+              resources :inventory_items, only: %i(index show)
+            end
+          end
           resources :workflows, only: %i(index show) do
             resources :workflow_statuses, path: :statuses, only: %i(index)
           end

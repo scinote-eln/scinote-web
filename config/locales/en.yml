@@ -5446,6 +5446,8 @@ en:
           title: "Missing parameter"
         parameter_incorrect:
           title: "Incorrect parameters"
+        sort_parameter:
+          detail: "Unsupported sort field: %{field}. Supported fields: %{fields}"
         validation:
           title: "Validation error"
         read_permission:

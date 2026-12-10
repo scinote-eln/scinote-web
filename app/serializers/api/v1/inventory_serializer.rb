@@ -8,6 +8,10 @@ module Api
       belongs_to :created_by, serializer: UserSerializer
 
       include TimestampableModel
+
+      link(:self, if: -> { instance_options[:entity_links] }) do
+        api_v1_team_inventory_url(object.team_id, object.id)
+      end
     end
   end
 end

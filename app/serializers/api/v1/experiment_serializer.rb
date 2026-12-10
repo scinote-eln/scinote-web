@@ -9,6 +9,10 @@ module Api
       attribute :metadata, if: -> { scope && scope[:metadata] == true }
 
       include TimestampableModel
+
+      link(:self, if: -> { instance_options[:entity_links] }) do
+        api_v1_team_project_experiment_url(object.project.team_id, object.project_id, object.id)
+      end
     end
   end
 end
