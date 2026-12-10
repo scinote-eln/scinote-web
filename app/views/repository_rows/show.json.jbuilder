@@ -23,6 +23,7 @@ json.permissions do
   json.can_export_repository_stock @repository_row.snapshot_at.nil? && can_export_repository_stock?(@repository)
   json.can_manage @repository_row.snapshot_at.nil? && can_manage_repository_rows?(@repository) if @repository.is_a?(Repository) && !@repository.is_a?(SoftLockedRepository)
   json.can_connect_rows @repository_row.snapshot_at.nil? && can_connect_repository_rows?(@repository) if @repository.is_a?(Repository) && !@repository.is_a?(SoftLockedRepository)
+  json.can_manage_equipment_bookings @repository_row.snapshot_at.nil? && can_manage_equipment_bookings?(@repository) if @repository.is_a?(Repository) && !@repository.is_a?(SoftLockedRepository)
 end
 
 json.actions do

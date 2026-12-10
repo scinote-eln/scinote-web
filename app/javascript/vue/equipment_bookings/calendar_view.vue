@@ -50,45 +50,11 @@
   } from '../../routes.js';
 import { loadScript } from 'pdfjs-dist';
 import escapeHtml from '../shared/escape_html.js';
+import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData } from './event_helpers.js';
 
   let calendarApp = null;
 
   const calendarControls = createCalendarControlsPlugin();
-
-  const calendarsVariants = {
-    calibration: {
-      colorName: 'calibration',
-      lightColors: {
-        main: '#E9A845',
-        container: '#fff0d2',
-        onContainer: '#4a2b00',
-      },
-    },
-    maintenance: {
-      colorName: 'maintenance',
-      lightColors: {
-        main: '#DF3562',
-        container: '#ffe0e8',
-        onContainer: '#4d0017',
-      },
-    },
-    usage: {
-      colorName: 'usage',
-      lightColors: {
-        main: '#3B99FD',
-        container: '#d2e7ff',
-        onContainer: '#002859',
-      }
-    },
-    no_type: {
-      colorName: 'no_type',
-      lightColors: {
-        main: '#6F2DC1',
-        container: '#f0d2ff',
-        onContainer: '#2b004a',
-      }
-    },
-  }
 
   export default {
     name: 'CalendarView',
@@ -290,9 +256,6 @@ import escapeHtml from '../shared/escape_html.js';
 
         return escapeHtml(this.i18n.t('equipment_bookings.index.items_count', { count: repositoryRows.length }));
       },
-      convertRawDateStringToString(date) {
-        return date.toString().replace('T', ' ').substring(0, 16);
-      },
       buildRRule(attrs) {
         const { frequency, interval, interval_unit, repeat_count, repeat_until } = attrs;
         if (!frequency || frequency === 'ONCE') return null;
@@ -332,23 +295,7 @@ import escapeHtml from '../shared/escape_html.js';
         }
       },
       editEvent(event) {
-        this.selectedEvent = {
-          id: event.id,
-          event_name: event.title,
-          start_at: this.convertRawDateStringToString(event.attributes.start_at_string),
-          end_at: this.convertRawDateStringToString(event.attributes.end_at_string),
-          event_type: event.attributes.event_type,
-          full_day: event.attributes.full_day,
-          users: event.attributes.users.map(user => user.id),
-          repository_row_ids: event.attributes.subjects.map(row => row.id),
-          event_sub_type: event.attributes.event_sub_type,
-          description: event.attributes.description || '',
-          frequency: event.attributes.frequency,
-          interval: event.attributes.interval,
-          interval_unit: event.attributes.interval_unit,
-          repeat_count: event.attributes.repeat_count,
-          repeat_until: event.attributes.repeat_until
-        }
+        this.selectedEvent = eventToFormData(event);
       },
       async removeEvent(event) {
         const ok = await this.$refs.deleteEventModal.show();
@@ -410,9 +357,9 @@ import escapeHtml from '../shared/escape_html.js';
                 title: event.attributes.name,
                 start: start,
                 end: end,
-                color: calendarsVariants[event.attributes.event_sub_type || 'no_type'].lightColors.main,
+                color: eventSubTypeColor(event.attributes.event_sub_type),
                 attributes: event.attributes,
-                calendarId: event.attributes.event_sub_type || 'no_type',
+                calendarId: eventSubTypeKey(event.attributes.event_sub_type),
                 rrule: rrule,
                 _customContent: {
                   monthGrid: labelMonthGrid,
