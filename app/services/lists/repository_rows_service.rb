@@ -132,7 +132,7 @@ module Lists
     def filter_duplicates
       return unless @repository.is_a?(Repository) && RepositoryBase.inventory_integrity_enabled?
 
-      @records = @records.where(duplicated: true)
+      @records = @records.where(uniqueness_conflict: true)
     end
 
     def add_predefined_column_filter_condition(filter_element_params)

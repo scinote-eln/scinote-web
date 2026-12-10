@@ -33,7 +33,7 @@ class Repository < RepositoryBase
   after_save :unassign_unshared_items, if: :saved_change_to_permission_level
   after_save :unlink_unshared_items, if: -> { saved_change_to_permission_level? && !globally_shared? }
   after_update :sync_unique_name_settings, if: :unique_item_names_settings_changed?
-  after_commit :schedule_duplicates_scan, on: :update, if: :unique_item_names_settings_changed?
+  after_commit :schedule_uniqueness_conflicts_scan, on: :update, if: :unique_item_names_settings_changed?
 
   validates :name,
             presence: true,
@@ -219,7 +219,7 @@ class Repository < RepositoryBase
   end
 
   def no_duplicate_item_names
-    return unless RepositoryRows::DuplicatesScanService.new(self).name_duplicates?
+    return unless RepositoryRows::UniquenessConflictsScanService.new(self).name_conflicts?
 
     errors.add(:enforce_unique_item_names, :duplicates_exist)
   end
@@ -229,8 +229,8 @@ class Repository < RepositoryBase
                                unique_name_case_sensitive: enforce_unique_item_names? && unique_item_names_case_sensitive?)
   end
 
-  def schedule_duplicates_scan
-    RepositoryDuplicatesScanJob.schedule(id)
+  def schedule_uniqueness_conflicts_scan
+    RepositoryUniquenessConflictsScanJob.schedule(id)
   end
 
   def sync_name_with_snapshots

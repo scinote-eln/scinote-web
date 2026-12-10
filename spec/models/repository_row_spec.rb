@@ -79,7 +79,17 @@ describe RepositoryRow, type: :model do
         end
       end
 
-      it 'ignores archived items' do
+      it 'treats a legacy name stored with surrounding whitespace as different, as the scan does' do
+        existing_row.update_column(:name, "  Sample A\t")
+        new_row.name = 'sample a'
+
+        expect(new_row).to be_valid
+
+        new_row.save!
+        expect(RepositoryRows::UniquenessConflictsScanService.new(repository).call).to be_empty
+      end
+
+      it 'ignores archived items when checking an active item' do
         existing_row.update!(archived: true, archived_on: Time.zone.now, archived_by: user)
         new_row.name = 'Sample A'
 
@@ -91,6 +101,19 @@ describe RepositoryRow, type: :model do
         create :repository_row, name: 'Sample A', repository: repository, created_by: user
 
         expect { existing_row.restore!(user) }.to raise_error(ActiveRecord::RecordInvalid)
+      end
+
+      it 'does not check uniqueness of archived items' do
+        archived_row = create :repository_row, name: 'Sample B', repository: repository, created_by: user,
+                                               archived: true, archived_on: Time.zone.now, archived_by: user
+        create :repository_row, name: 'Sample C', repository: repository, created_by: user,
+                                archived: true, archived_on: Time.zone.now, archived_by: user
+
+        archived_row.name = 'sample a'
+        expect(archived_row).to be_valid
+
+        archived_row.name = 'sample c'
+        expect(archived_row).to be_valid
       end
 
       it 'allows a different name' do

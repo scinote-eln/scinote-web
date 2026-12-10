@@ -23,7 +23,7 @@ module RepositoryActions
     def unique_values_kept?
       return true unless RepositoryBase.inventory_integrity_enabled?
 
-      conflicts = RepositoryRows::DuplicatesScanService.new(@repository).restore_conflicts(@repository_rows)
+      conflicts = RepositoryRows::UniquenessConflictsScanService.new(@repository).restore_conflicts(@repository_rows)
       if conflicts[:name]
         @errors[:uniqueness_error] = I18n.t('repositories.restore_records.name_not_unique')
       elsif conflicts[:columns].any?

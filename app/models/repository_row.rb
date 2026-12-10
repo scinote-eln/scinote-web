@@ -121,9 +121,9 @@ class RepositoryRow < ApplicationRecord
            if: -> { !row_archived? && (new_record? || will_save_change_to_name? || will_save_change_to_archived?) }
   before_create :copy_unique_name_settings
   after_update :sync_unique_text_values, if: :saved_change_to_archived?
-  before_update :remember_duplicates, if: -> { duplicated? && (will_save_change_to_name? || will_save_change_to_archived?) }
-  before_destroy :remember_duplicates, prepend: true, if: :duplicated?
-  after_commit :refresh_duplicate_flags, on: %i(update destroy), if: :duplicated?
+  before_update :remember_conflicting_rows, if: -> { uniqueness_conflict? && (will_save_change_to_name? || will_save_change_to_archived?) }
+  before_destroy :remember_conflicting_rows, prepend: true, if: :uniqueness_conflict?
+  after_commit :refresh_uniqueness_conflicts, on: %i(update destroy), if: :uniqueness_conflict?
   validates :created_by, presence: true
 
   attr_accessor :snapshot_at, :snapshot_by_id, :snapshot_by_name
@@ -287,44 +287,44 @@ class RepositoryRow < ApplicationRecord
     my_module_id.present?
   end
 
-  def refresh_duplicate_flag!(former_duplicate_ids = [])
-    return unless duplicates_tracked?
+  def refresh_uniqueness_conflict!(former_conflicting_row_ids = [])
+    return unless uniqueness_tracked?
 
-    service = RepositoryRows::DuplicatesScanService.new(repository)
+    service = RepositoryRows::UniquenessConflictsScanService.new(repository)
     if destroyed? || row_archived?
-      update_column(:duplicated, false) unless destroyed?
-    elsif service.duplicates_of(self).empty?
-      update_column(:duplicated, false)
+      update_column(:uniqueness_conflict, false) unless destroyed?
+    elsif service.conflicts_of(self).empty?
+      update_column(:uniqueness_conflict, false)
     end
 
-    RepositoryRow.where(id: former_duplicate_ids, duplicated: true).find_each do |row|
-      row.update_column(:duplicated, false) if service.duplicates_of(row).empty?
+    RepositoryRow.where(id: former_conflicting_row_ids, uniqueness_conflict: true).find_each do |row|
+      row.update_column(:uniqueness_conflict, false) if service.conflicts_of(row).empty?
     end
-    repository.update_column(:duplicated_items_count, repository.repository_rows.where(duplicated: true).count)
+    repository.update_column(:uniqueness_conflicts_count, repository.repository_rows.where(uniqueness_conflict: true).count)
   end
 
-  def current_duplicate_ids
-    return [] unless duplicated? && duplicates_tracked?
+  def conflicting_row_ids
+    return [] unless uniqueness_conflict? && uniqueness_tracked?
 
     stored_row = RepositoryRow.find_by(id: id)
-    stored_row ? RepositoryRows::DuplicatesScanService.new(repository).duplicates_of(stored_row) : []
+    stored_row ? RepositoryRows::UniquenessConflictsScanService.new(repository).conflicts_of(stored_row) : []
   end
 
   private
 
-  def duplicates_tracked?
+  def uniqueness_tracked?
     RepositoryBase.inventory_integrity_enabled? && repository.is_a?(Repository)
   end
 
-  def remember_duplicates
-    @former_duplicate_ids = current_duplicate_ids
+  def remember_conflicting_rows
+    @former_conflicting_row_ids = conflicting_row_ids
   end
 
-  def refresh_duplicate_flags
+  def refresh_uniqueness_conflicts
     return if repository_id.blank?
     return unless destroyed? || saved_change_to_name? || saved_change_to_archived?
 
-    refresh_duplicate_flag!(@former_duplicate_ids.to_a)
+    refresh_uniqueness_conflict!(@former_conflicting_row_ids.to_a)
   end
 
   def copy_unique_name_settings
@@ -337,14 +337,8 @@ class RepositoryRow < ApplicationRecord
     return unless RepositoryBase.inventory_integrity_enabled?
     return unless repository.is_a?(Repository) && repository.enforce_unique_item_names?
 
-    value_key = repository.unique_item_names_case_sensitive? ? '?' : 'LOWER(?)'
-    duplicates = repository.repository_rows
-                           .active
-                           .where(enforce_unique_name: true)
-                           .where.not(id: id)
-                           .where("#{UNIQUE_NAME_KEY_SQL} = #{value_key}", name.to_s.strip)
-
-    errors.add(:name, :not_unique) if duplicates.exists?
+    taken = RepositoryRows::UniquenessConflictsScanService.new(repository).name_taken?(name, except_row_id: id)
+    errors.add(:name, :not_unique) if taken
   end
 
   def sync_unique_text_values

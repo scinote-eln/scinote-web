@@ -45,8 +45,8 @@ class RepositoryColumn < ApplicationRecord
   after_update :sync_unique_text_values, if: :uniqueness_settings_changed?
 
   before_destroy :nulify_stock_consumption
-  after_commit :schedule_duplicates_scan, on: :update, if: :uniqueness_settings_changed?
-  after_commit :rescan_duplicates, on: :destroy, if: -> { enforce_unique? && repository&.duplicated_items_count.to_i.positive? }
+  after_commit :schedule_uniqueness_conflicts_scan, on: :update, if: :uniqueness_settings_changed?
+  after_commit :rescan_uniqueness_conflicts, on: :destroy, if: -> { enforce_unique? && repository&.uniqueness_conflicts_count.to_i.positive? }
 
   scope :list_type, -> { where(data_type: 'RepositoryListValue') }
   scope :asset_type, -> { where(data_type: 'RepositoryAssetValue') }
@@ -143,7 +143,7 @@ class RepositoryColumn < ApplicationRecord
 
   def no_duplicate_values
     return unless repository.is_a?(Repository)
-    return unless RepositoryRows::DuplicatesScanService.new(repository).text_duplicates?(self)
+    return unless RepositoryRows::UniquenessConflictsScanService.new(repository).text_conflicts?(self)
 
     errors.add(:enforce_unique, :duplicates_exist)
   end
@@ -164,10 +164,10 @@ class RepositoryColumn < ApplicationRecord
                .update_all(unique_column_id: id)
   end
 
-  def schedule_duplicates_scan
-    RepositoryDuplicatesScanJob.schedule(repository_id)
+  def schedule_uniqueness_conflicts_scan
+    RepositoryUniquenessConflictsScanJob.schedule(repository_id)
   end
-  alias rescan_duplicates schedule_duplicates_scan
+  alias rescan_uniqueness_conflicts schedule_uniqueness_conflicts_scan
 
   def mandatory_not_allowed_for_stock
     errors.add(:mandatory, :not_allowed_for_stock) if repository_stock_value?

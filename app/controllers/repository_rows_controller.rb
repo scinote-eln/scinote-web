@@ -673,9 +673,11 @@ class RepositoryRowsController < ApplicationController
   def new_duplicated_row_json(row_to_duplicate)
     validation = RepositoryRows::DuplicateValidationService.new(@repository, [row_to_duplicate])
     stock_value = row_to_duplicate.repository_stock_value if can_manage_repository_stock?(@repository)
+    not_copied_types = RepositoryRows::DuplicateRepositoryRowService::NOT_COPIED_COLUMN_TYPES
     cells = row_to_duplicate.repository_cells
-                            .where.not(value_type: RepositoryRows::DuplicateRepositoryRowService::NOT_COPIED_VALUE_TYPES)
-                            .includes(:repository_column, :value)
+                            .joins(:repository_column)
+                            .where.not(repository_columns: { data_type: not_copied_types })
+                            .preload(:repository_column, :value)
 
     {
       name: RepositoryRows::DuplicateValidationService.duplicate_name(row_to_duplicate.name),

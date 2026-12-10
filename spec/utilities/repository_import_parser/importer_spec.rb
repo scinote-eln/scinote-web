@@ -221,10 +221,11 @@ describe RepositoryImportParser::Importer do
                                                                    import_unique_violations: ['name'])
         end
 
-        it 'marks the row when the existing item is archived' do
+        it 'does not mark the row when the existing item is archived' do
           existing_row.update!(archived: true, archived_by: user, archived_on: Time.zone.now)
 
-          expect(preview_rows['Sample 5'][:attributes][:import_unique_violations]).to eq ['name']
+          expect(preview_rows['Sample 5'][:attributes]).to include(import_status: 'created',
+                                                                   import_unique_violations: [])
         end
       end
 

@@ -12,15 +12,16 @@ class RepositoryTextValue < ApplicationRecord
   has_one :repository_cell, as: :value, dependent: :destroy, touch: true
   accepts_nested_attributes_for :repository_cell
 
+  auto_strip_attributes :data, nullify: false
   before_create :copy_unique_settings
   before_save -> { self.has_smart_annotation = data.match?(SmartAnnotations::TagToHtml::ALL_REGEX) }, if: -> { data_changed? }
 
   validates :repository_cell, presence: true
   validates :data, presence: true, length: { maximum: Constants::TEXT_MAX_LENGTH }
   validate :data_unique_in_column, if: -> { new_record? || will_save_change_to_data? }
-  before_update :remember_duplicates, if: :will_save_change_to_data?
-  before_destroy :remember_duplicates, prepend: true
-  after_commit :refresh_duplicate_flag, on: %i(update destroy)
+  before_update :remember_conflicting_rows, if: :will_save_change_to_data?
+  before_destroy :remember_conflicting_rows, prepend: true
+  after_commit :refresh_uniqueness_conflict, on: %i(update destroy)
 
   SORTABLE_COLUMN_NAME = 'repository_text_values.data'
   # Must match the expression of index_repository_text_values_on_unique_data
@@ -84,17 +85,17 @@ class RepositoryTextValue < ApplicationRecord
 
   private
 
-  def remember_duplicates
+  def remember_conflicting_rows
     @cell_column = repository_cell&.repository_column
     @cell_row = repository_cell&.repository_row
-    @former_duplicate_ids = @cell_column&.enforce_unique? && @cell_row ? @cell_row.current_duplicate_ids : []
+    @former_conflicting_row_ids = @cell_column&.enforce_unique? && @cell_row ? @cell_row.conflicting_row_ids : []
   end
 
-  def refresh_duplicate_flag
+  def refresh_uniqueness_conflict
     return unless destroyed? || saved_change_to_data?
-    return unless @cell_column&.enforce_unique? && @cell_row&.duplicated?
+    return unless @cell_column&.enforce_unique? && @cell_row&.uniqueness_conflict?
 
-    RepositoryRow.find_by(id: @cell_row.id)&.refresh_duplicate_flag!(@former_duplicate_ids.to_a)
+    RepositoryRow.find_by(id: @cell_row.id)&.refresh_uniqueness_conflict!(@former_conflicting_row_ids.to_a)
   end
 
   def unique_column
@@ -118,11 +119,8 @@ class RepositoryTextValue < ApplicationRecord
     return unless column
     return if repository_cell.repository_row.row_archived?
 
-    value_key = column.unique_case_sensitive? ? 'MD5(?)' : 'MD5(LOWER(?))'
-    duplicates = RepositoryTextValue.where(unique_column_id: column.id)
-                                    .where("#{UNIQUE_DATA_KEY_SQL} = #{value_key}", data.strip)
-    duplicates = duplicates.where.not(id: id) if persisted?
-
-    errors.add(:data, :not_unique) if duplicates.exists?
+    taken = RepositoryRows::UniquenessConflictsScanService.new(column.repository)
+                                                          .text_value_taken?(column, data, except_value_id: id)
+    errors.add(:data, :not_unique) if taken
   end
 end

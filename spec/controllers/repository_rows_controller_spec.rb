@@ -93,10 +93,10 @@ describe RepositoryRowsController, type: :controller do
 
     context 'when showing duplicates' do
       let!(:duplicate_row) do
-        create :repository_row, repository: repository, created_by: user, last_modified_by: user, duplicated: true
+        create :repository_row, repository: repository, created_by: user, last_modified_by: user, uniqueness_conflict: true
       end
 
-      it 'returns only items flagged as duplicated' do
+      it 'returns only items with a uniqueness conflict' do
         get :index_ag, params: { repository_id: repository.id, per_page: 20, page: 1, show_duplicates: true },
                        format: :json
         ids = response.parsed_body['data'].map { |row| row['id'].to_i }
@@ -240,6 +240,13 @@ describe RepositoryRowsController, type: :controller do
         expect(row_to_duplicate['name']).to eq('Original (1)')
         expect(row_to_duplicate['cells'][text_column.id.to_s]['value']['edit']).to eq('Lot 42')
         expect(row_to_duplicate['errors']).to eq({})
+      end
+
+      it 'does not prefill the stock value' do
+        create :repository_cell, :stock_value, repository_row: repository_row, repository_column: stock_column
+        action
+
+        expect(response.parsed_body['row_to_duplicate']['cells'].keys).to contain_exactly(text_column.id.to_s)
       end
 
       it 'returns the failed unique validations' do
