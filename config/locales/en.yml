@@ -1194,6 +1194,14 @@ en:
         description_too_long: "Description is too long (maximum is %{max} characters)."
         create_event: "Create event"
         update_event: "Update event"
+      view_settings:
+        start_week_on: "Start week on:"
+        monday: "Monday"
+        sunday: "Sunday"
+        default_view: "Default view:"
+        day: "Day"
+        week: "Week"
+        month: "Month"
     promo:
       promo_title: 'This feature is disabled by default in open source SciNote'
   forms:
