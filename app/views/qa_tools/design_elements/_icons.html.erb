@@ -1,10 +1,9 @@
 <div>
-  <h1>Icons</h1>
-  <div class="flex flex-wrap gap-6 mb-6">
+  <div class="grid grid-cols-[repeat(auto-fill,minmax(184px,1fr))] gap-1 mb-6">
     <% icons_list.each do |icon| %>
-      <div class="flex items-center flex-col w-24">
-        <span class="sn-icon sn-icon-<%= icon %>" style="font-size: 48px !important"></span>
-        <span class="text-xs text-sn-grey text-center"><%= icon %></span>
+      <div class="flex items-center gap-2 min-w-0 px-2 py-1.5 rounded hover:bg-sn-super-light-grey" title="<%= icon %>">
+        <span class="sn-icon sn-icon-<%= icon %> shrink-0 w-6 h-6 flex items-center justify-center" style="font-size: 24px !important"></span>
+        <span class="text-xs text-sn-dark-grey truncate"><%= icon %></span>
       </div>
     <% end %>
   </div>
