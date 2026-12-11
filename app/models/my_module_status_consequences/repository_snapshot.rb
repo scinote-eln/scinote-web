@@ -2,8 +2,10 @@
 
 module MyModuleStatusConsequences
   class RepositorySnapshot < MyModuleStatusConsequence
-    def runs_in_background?
-      true
+    INLINE_ITEMS_LIMIT = 50
+
+    def runs_in_background?(my_module)
+      my_module.my_module_repository_rows.limit(INLINE_ITEMS_LIMIT + 1).count > INLINE_ITEMS_LIMIT
     end
 
     def before_forward_call(my_module, created_by = nil)
