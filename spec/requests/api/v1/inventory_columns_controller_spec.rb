@@ -601,17 +601,20 @@ RSpec.describe 'Api::V1::InventoryColumnsController', type: :request do
           expect(show_column_attributes(column)).not_to have_key('mandatory')
         end
 
-        it 'hides the metadata of a Text column' do
+        it 'hides the uniqueness settings but keeps metadata an object for a Text column' do
           column = create_inventory_column(:RepositoryTextValue, enforce_unique: true, unique_case_sensitive: true)
 
-          attributes = show_column_attributes(column)
-
-          expect(attributes).to have_key('metadata')
-          expect(attributes['metadata']).to be_nil
+          expect(show_column_attributes(column)['metadata']).to eq({})
         end
 
         it 'keeps the metadata of other column types unchanged' do
           column = create_inventory_column(:RepositoryNumberValue, metadata: { 'decimals' => 2 })
+
+          expect(show_column_attributes(column)['metadata']).to eq('decimals' => 2)
+        end
+
+        it 'hides a uniqueness key stored on another column type' do
+          column = create_inventory_column(:RepositoryNumberValue, metadata: { 'decimals' => 2, 'enforce_unique' => true })
 
           expect(show_column_attributes(column)['metadata']).to eq('decimals' => 2)
         end
@@ -633,6 +636,16 @@ RSpec.describe 'Api::V1::InventoryColumnsController', type: :request do
 
         expect(response).to have_http_status(400)
         expect(json['errors'][0]['detail']).to include(stock_mandatory_error)
+      end
+
+      it 'ignores uniqueness settings when inventory integrity is disabled' do
+        allow(RepositoryBase).to receive(:inventory_integrity_enabled?).and_return(false)
+
+        post_column(name: 'Batch', data_type: 'text', metadata: { enforce_unique: true, unique_case_sensitive: false })
+
+        expect(response).to have_http_status(201)
+        expect(json['data']['attributes']['metadata']).to eq({})
+        expect(RepositoryColumn.find(json['data']['id']).metadata).to eq({})
       end
     end
 
@@ -681,6 +694,38 @@ RSpec.describe 'Api::V1::InventoryColumnsController', type: :request do
 
         expect(response).to have_http_status(204)
         expect(text_column.reload).not_to be_mandatory
+      end
+
+      context 'when inventory integrity is disabled' do
+        before { allow(RepositoryBase).to receive(:inventory_integrity_enabled?).and_return(false) }
+
+        it 'ignores uniqueness settings' do
+          patch_column(text_column, metadata: { enforce_unique: true, unique_case_sensitive: false })
+
+          expect(response).to have_http_status(204)
+          expect(text_column.reload.enforce_unique?).to be false
+        end
+
+        it 'keeps the stored uniqueness settings when metadata is sent back without them' do
+          column = create_inventory_column(:RepositoryTextValue, enforce_unique: true, unique_case_sensitive: false)
+
+          patch_column(column, metadata: {})
+
+          expect(response).to have_http_status(204)
+          column.reload
+          expect(column.enforce_unique?).to be true
+          expect(column.unique_case_sensitive?).to be false
+        end
+
+        it 'keeps the stored uniqueness settings while updating other metadata' do
+          column = create_inventory_column(:RepositoryNumberValue, metadata: { 'decimals' => 2, 'enforce_unique' => true })
+
+          patch_column(column, metadata: { decimals: 3, enforce_unique: false })
+
+          expect(response).to have_http_status(200)
+          expect(json['data']['attributes']['metadata']).to eq('decimals' => 3)
+          expect(column.reload.metadata).to eq('decimals' => 3, 'enforce_unique' => true)
+        end
       end
     end
   end

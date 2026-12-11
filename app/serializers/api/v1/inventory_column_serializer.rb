@@ -46,7 +46,9 @@ module Api
       end
 
       def metadata
-        object.metadata if RepositoryBase.inventory_integrity_enabled? || !object.repository_text_value?
+        return object.metadata if RepositoryBase.inventory_integrity_enabled?
+
+        object.metadata.except(*RepositoryColumn::UNIQUENESS_METADATA_KEYS)
       end
     end
   end
