@@ -96,4 +96,20 @@ describe Team, type: :model do
       end
     end
   end
+
+  describe '.data_integrity_settings_enabled?' do
+    [
+      [true, true, true],
+      [true, false, true],
+      [false, true, true],
+      [false, false, false]
+    ].each do |deletion_prevention, inventory_integrity, expected|
+      it "is #{expected} with deletion prevention #{deletion_prevention} and inventory integrity #{inventory_integrity}" do
+        allow(Team).to receive(:deletion_prevention_enabled?).and_return(deletion_prevention)
+        allow(RepositoryBase).to receive(:inventory_integrity_enabled?).and_return(inventory_integrity)
+
+        expect(Team.data_integrity_settings_enabled?).to eq expected
+      end
+    end
+  end
 end

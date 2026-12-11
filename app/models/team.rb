@@ -197,6 +197,10 @@ class Team < ApplicationRecord
     ENV['DELETION_PREVENTION_ENABLED'] == 'true'
   end
 
+  def self.data_integrity_settings_enabled?
+    deletion_prevention_enabled? || RepositoryBase.inventory_integrity_enabled?
+  end
+
   def self.by_activity_subjects(subjects)
     team_ids = []
     valid_subjects = subjects.select { |k| Extends::SEARCHABLE_ACTIVITY_SUBJECT_TYPES.include?(k.to_s) }

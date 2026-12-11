@@ -35,7 +35,7 @@ module Users
       before_action :check_create_team_permission,
                     only: %i(new create)
 
-      before_action :check_data_integrity_enabled, only: %i(data_integrity inventory_settings_repositories)
+      before_action :check_data_integrity_enabled, only: %i(data_integrity)
 
       before_action :check_inventory_integrity_enabled, only: %i(inventory_settings_repositories)
 
@@ -156,11 +156,11 @@ module Users
       end
 
       def check_data_integrity_enabled
-        render_403 unless Team.deletion_prevention_enabled?
+        render_404 unless Team.data_integrity_settings_enabled?
       end
 
       def check_inventory_integrity_enabled
-        render_403 unless RepositoryBase.inventory_integrity_enabled?
+        render_404 unless RepositoryBase.inventory_integrity_enabled?
       end
 
       def load_user
@@ -169,6 +169,8 @@ module Users
 
       def load_team
         @team = Team.find_by(id: params[:id])
+        return render_404 unless @team
+
         render_403 unless can_manage_team?(@team)
       end
 
