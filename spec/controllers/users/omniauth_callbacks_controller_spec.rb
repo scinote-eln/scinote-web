@@ -163,7 +163,7 @@ describe Users::OmniauthCallbacksController, type: :controller do
       { 'enable_sign_in' => true, 'app_id' => 'azure-app', 'provider_name' => 'customazureactivedirectory' }
     end
     let(:settings_values) { { 'azure_ad_apps' => [azure_conf] } }
-    let(:extra) { { raw_info: { aud: 'azure-app', sub: 'azure-sub' } } }
+    let(:extra) { { raw_info: { appid: 'azure-app', sub: 'azure-sub' } } }
 
     it 'creates a new user using the matching app config' do
       request.env['omniauth.auth'] = auth_hash(provider: 'azure', uid: nil, extra: extra)

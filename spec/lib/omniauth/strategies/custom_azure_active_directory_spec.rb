@@ -24,7 +24,7 @@ describe OmniAuth::Strategies::CustomAzureActiveDirectory do
 
   it 'has its own provider name and extends the Azure AD v2 strategy' do
     expect(strategy.options.name).to eq 'customazureactivedirectory'
-    expect(described_class.superclass).to eq OmniAuth::Strategies::AzureActivedirectoryV2
+    expect(described_class.superclass).to eq OmniAuth::Strategies::EntraId
   end
 
   it 'registers the camelization for the provider name' do

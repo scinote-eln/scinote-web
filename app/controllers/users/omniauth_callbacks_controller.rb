@@ -20,7 +20,7 @@ module Users
 
     def customazureactivedirectory
       auth = request.env['omniauth.auth']
-      provider_id = auth.dig(:extra, :raw_info, :aud)
+      provider_id = auth.dig(:extra, :raw_info, :appid)
       settings = ApplicationSettings.instance
       provider_conf = settings.values['azure_ad_apps'].find { |v| v['enable_sign_in'] && v['app_id'] == provider_id }
       raise StandardError, 'No matching Azure AD provider config found' if provider_conf.blank?

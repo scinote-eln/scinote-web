@@ -28,6 +28,7 @@ AZURE_SETUP_PROC = lambda do |env|
   env['omniauth.strategy'].options[:sign_in_policy] = provider_conf['sign_in_policy']
   env['omniauth.strategy'].options[:name] = 'customazureactivedirectory'
   env['omniauth.strategy'].options[:conf_url] = provider_conf['conf_url']
+  env['omniauth.strategy'].options[:ignore_tid] = true
   conf_uri = URI.parse(provider_conf['conf_url'])
   env['omniauth.strategy'].options[:base_azure_url] = "#{conf_uri.scheme || 'https'}://#{conf_uri.host}"
 end
