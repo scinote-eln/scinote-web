@@ -87,7 +87,15 @@ module Api
             Extends::API_REPOSITORY_DATA_TYPE_MAPPINGS
             .key(new_params.dig(:attributes, :data_type))
         end
+        if new_params[:attributes].key?(:metadata) && !RepositoryBase.inventory_integrity_enabled?
+          new_params[:attributes][:metadata] = skip_uniqueness_changes(new_params[:attributes][:metadata])
+        end
         new_params
+      end
+
+      def skip_uniqueness_changes(metadata)
+        stored = @inventory_column ? @inventory_column.metadata.slice(*RepositoryColumn::UNIQUENESS_METADATA_KEYS) : {}
+        metadata.except(*RepositoryColumn::UNIQUENESS_METADATA_KEYS).merge(stored)
       end
 
       def update_inventory_column_params
