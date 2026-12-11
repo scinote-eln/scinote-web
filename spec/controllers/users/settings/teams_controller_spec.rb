@@ -112,17 +112,32 @@ describe Users::Settings::TeamsController, type: :controller do
       expect(response).to have_http_status(:forbidden)
     end
 
-    it 'renders data integrity when deletion prevention is enabled' do
+    it 'renders data integrity when only deletion prevention is enabled' do
       allow(Team).to receive(:deletion_prevention_enabled?).and_return(true)
+      allow(RepositoryBase).to receive(:inventory_integrity_enabled?).and_return(false)
       get :data_integrity, params: { id: team.id }
       expect(response).to have_http_status(:success)
       expect(assigns(:active_tab)).to eq :data_integrity
     end
 
-    it 'forbids data integrity when deletion prevention is disabled' do
+    it 'renders data integrity when only inventory integrity is enabled' do
       allow(Team).to receive(:deletion_prevention_enabled?).and_return(false)
+      allow(RepositoryBase).to receive(:inventory_integrity_enabled?).and_return(true)
       get :data_integrity, params: { id: team.id }
-      expect(response).to have_http_status(:forbidden)
+      expect(response).to have_http_status(:success)
+      expect(assigns(:active_tab)).to eq :data_integrity
+    end
+
+    it 'returns not found for data integrity when both features are disabled' do
+      allow(Team).to receive(:deletion_prevention_enabled?).and_return(false)
+      allow(RepositoryBase).to receive(:inventory_integrity_enabled?).and_return(false)
+      get :data_integrity, params: { id: team.id }
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it 'returns not found for an unknown team' do
+      get :data_integrity, params: { id: Team.maximum(:id).to_i + 1 }
+      expect(response).to have_http_status(:not_found)
     end
   end
 
@@ -269,28 +284,41 @@ describe Users::Settings::TeamsController, type: :controller do
     context 'when deletion prevention is disabled' do
       before do
         allow(Team).to receive(:deletion_prevention_enabled?).and_return(false)
-        inventory_assigned_to_user(columns_role, name: 'Hidden stock')
       end
 
-      it 'renders 403 without the inventory list' do
+      it 'still renders the manageable inventories' do
+        inventory = inventory_assigned_to_user(manage_role, name: 'Managed stock')
+
         action
 
-        expect(response).to have_http_status(:forbidden)
-        expect(json).to eq('style' => 'danger')
+        expect(response).to have_http_status(:ok)
+        expect(json[:data]).to eq([[inventory.id, 'Managed stock']])
       end
     end
 
     context 'when inventory integrity is disabled' do
       before do
         allow(RepositoryBase).to receive(:inventory_integrity_enabled?).and_return(false)
-        inventory_assigned_to_user(columns_role, name: 'Hidden stock')
+        inventory_assigned_to_user(manage_role, name: 'Hidden stock')
       end
 
-      it 'renders 403 without the inventory list' do
+      it 'renders 404 without the inventory list' do
         action
 
-        expect(response).to have_http_status(:forbidden)
-        expect(json).to eq('style' => 'danger')
+        expect(response).to have_http_status(:not_found)
+        expect(json).to eq({})
+      end
+    end
+
+    context 'when the team does not exist' do
+      let(:action) do
+        get :inventory_settings_repositories, params: { id: Team.maximum(:id).to_i + 1 }, format: :json
+      end
+
+      it 'renders 404' do
+        action
+
+        expect(response).to have_http_status(:not_found)
       end
     end
 
