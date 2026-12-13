@@ -202,4 +202,37 @@ describe RepositoryRows::CreateRepositoryRowService do
       end
     end
   end
+
+  # Simulates a concurrent request: the model validation passes, but the other row is already saved,
+  # so the insert hits the unique index.
+  context 'when a concurrent request saved the same name first' do
+    let(:params) { { repository_row: { name: 'taken' } } }
+
+    before do
+      repository.update!(enforce_unique_item_names: true)
+      create :repository_row, name: 'Taken', repository: repository, created_by: user
+      allow_any_instance_of(RepositoryRow).to receive(:name_unique_in_repository)
+    end
+
+    it 'returns the name error and creates nothing' do
+      expect { service_call }.not_to(change(RepositoryRow, :count))
+      expect(service_call.errors[:name]).to eq(['An item with this name already exists'])
+    end
+  end
+
+  context 'when a concurrent request saved the same unique value first' do
+    let(:params) { { repository_row: { name: 'new' }, repository_cells: { column.id.to_s => 'Lot 42' } } }
+
+    before do
+      column.update!(enforce_unique: true)
+      other_row = create :repository_row, name: 'other', repository: repository, created_by: user
+      RepositoryCell.create_with_value!(other_row, column, 'Lot 42', user)
+      allow_any_instance_of(RepositoryTextValue).to receive(:data_unique_in_column)
+    end
+
+    it 'returns the unique cell error and creates nothing' do
+      expect { service_call }.not_to(change(RepositoryRow, :count))
+      expect(service_call.errors[:unique_cells]).to eq(column.id => ['An item with this value already exists'])
+    end
+  end
 end

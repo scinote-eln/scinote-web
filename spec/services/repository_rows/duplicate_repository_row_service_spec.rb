@@ -83,6 +83,67 @@ describe RepositoryRows::DuplicateRepositoryRowService do
     end
   end
 
+  context 'when a concurrent request saved the same copied unique value first' do
+    before do
+      column.update!(enforce_unique: true)
+      allow_any_instance_of(RepositoryTextValue).to receive(:data_unique_in_column)
+    end
+
+    it 'returns the unique cell error and creates nothing' do
+      expect { service_call }.not_to(change(RepositoryRow, :count))
+      expect(service_call.errors[:unique_cells]).to eq(column.id => ['An item with this value already exists'])
+    end
+  end
+
+  context 'when the original item has files' do
+    let!(:asset_cell) { create :repository_cell, :asset_value, repository_row: source_row }
+    let!(:second_asset_cell) { create :repository_cell, :asset_value, repository_row: source_row }
+    let(:uploaded_keys) { [] }
+
+    before do
+      [asset_cell, second_asset_cell].each do |cell|
+        cell.value.asset.file.attach(io: Rails.root.join('spec/fixtures/files/test.jpg').open, filename: 'test.jpg')
+      end
+      allow(ActiveStorage::Blob).to receive(:create_and_upload!).and_wrap_original do |method, **args|
+        method.call(**args).tap { |blob| uploaded_keys << blob.key }
+      end
+    end
+
+    it 'copies the files' do
+      expect(service_call.succeed?).to be true
+      expect(new_values[asset_cell.repository_column_id].asset.file).to be_attached
+      expect(uploaded_keys).to all(satisfy { |key| ActiveStorage::Blob.service.exist?(key) })
+    end
+
+    context 'when a copied value must be unique' do
+      before { column.update!(enforce_unique: true) }
+
+      it 'fails before copying any file' do
+        expect(service_call.errors).to have_key(:unique_cells)
+        expect(uploaded_keys).to be_empty
+      end
+    end
+
+    context 'when copying a later file fails' do
+      before do
+        calls = 0
+        allow_any_instance_of(Asset).to receive(:duplicate).and_wrap_original do |method, **args|
+          calls += 1
+          raise ActiveRecord::RecordInvalid, Asset.new if calls == 2
+
+          method.call(**args)
+        end
+      end
+
+      it 'deletes the files already copied and creates nothing' do
+        expect { service_call }.not_to(change(RepositoryRow, :count))
+        expect(service_call.succeed?).to be false
+        expect(uploaded_keys).not_to be_empty
+        expect(uploaded_keys).to all(satisfy { |key| !ActiveStorage::Blob.service.exist?(key) })
+      end
+    end
+  end
+
   context 'when the name is taken in a repository with unique names' do
     before { repository.update!(enforce_unique_item_names: true) }
 
