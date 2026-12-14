@@ -107,19 +107,15 @@ class RepositoryRowsController < ApplicationController
   end
 
   def new
-    json = {
-      column_defs: new_item_column_defs,
-      can_manage_stock: can_manage_repository_stock?(@repository)
-    }
-
     if params[:row_to_duplicate_id].present?
       row_to_duplicate = @repository.repository_rows.active.find_by(id: params[:row_to_duplicate_id])
       return render_404 unless row_to_duplicate
-
-      json[:row_to_duplicate] = new_duplicated_row_json(row_to_duplicate)
     end
 
-    render json: json
+    render json: RepositoryRows::NewRowFormState.new(repository: @repository,
+                                                     user: current_user,
+                                                     can_manage_stock: can_manage_repository_stock?(@repository),
+                                                     row_to_duplicate: row_to_duplicate)
   end
 
   def assigned_counters
@@ -172,22 +168,13 @@ class RepositoryRowsController < ApplicationController
     row_to_duplicate = @repository.repository_rows.active.find_by(id: params[:id])
     return render_404 unless row_to_duplicate
 
-    stock_payload = stock_cell_payload
-    return render_403 if stock_payload && !can_manage_repository_stock?(@repository)
+    return render_403 if stock_cell_payload && !can_manage_repository_stock?(@repository)
 
     service = RepositoryRows::DuplicateRepositoryRowService
               .call(repository: @repository, source_row: row_to_duplicate, user: current_user, params: duplicate_params)
     return render json: service.errors, status: :bad_request unless service.succeed?
 
     repository_row = service.repository_row
-
-    Activities::CreateActivityService
-      .call(activity_type: :copy_inventory_item,
-            owner: current_user,
-            subject: @repository,
-            team: @repository.team,
-            message_items: { repository_row_new: repository_row.id, repository_row_original: row_to_duplicate.id })
-    log_stock_activity(repository_row, stock_payload) if stock_payload
     repository_row.repository_cells.where(value_type: 'RepositoryTextValue').each do |repository_cell|
       record_annotation_notification(repository_row, repository_cell)
     end
@@ -655,75 +642,11 @@ class RepositoryRowsController < ApplicationController
     params.permit(repository_row: :name, repository_cells: {}).to_h
   end
 
-  def new_item_column_defs
-    columns = repository_columns_ordered_by_state(@repository)
-    # One query per item type instead of one per column in RepositoryColumnSerializer#column_items and stock_unit_items.
-    ActiveRecord::Associations::Preloader.new(
-      records: columns,
-      associations: %i(repository_list_items repository_checklist_items repository_status_items repository_stock_unit_items)
-    ).call
-
-    columns.map do |column|
-      column_def = RepositoryColumnSerializer.new(column).as_json.merge(id: column.id)
-      column_def[:column_items] = stock_unit_items(column) if column.data_type == 'RepositoryStockValue'
-      column_def
-    end
-  end
-
-  def new_duplicated_row_json(row_to_duplicate)
-    validation = RepositoryRows::DuplicateValidationService.new(@repository, [row_to_duplicate])
-    stock_value = row_to_duplicate.repository_stock_value if can_manage_repository_stock?(@repository)
-    not_copied_types = RepositoryRows::DuplicateRepositoryRowService::NOT_COPIED_COLUMN_TYPES
-    cells = row_to_duplicate.repository_cells
-                            .joins(:repository_column)
-                            .where.not(repository_columns: { data_type: not_copied_types })
-                            .preload(:repository_column, :value)
-
-    {
-      name: RepositoryRows::DuplicateValidationService.duplicate_name(row_to_duplicate.name),
-      cells: cells.to_h do |cell|
-        [cell.repository_column_id, serialize_repository_cell_value(cell, @repository.team, @repository)]
-      end,
-      stock: stock_value && {
-        column_id: @repository.repository_stock_column.id,
-        cell: serialize_repository_cell_value(row_to_duplicate.repository_stock_cell, @repository.team, @repository),
-        draft: {
-          amount: stock_value.amount.to_f,
-          unit_item_id: stock_value.repository_stock_unit_item_id,
-          low_stock_threshold: stock_value.low_stock_threshold&.to_f
-        }
-      },
-      errors: validation.unique_errors
-    }
-  end
-
-  def stock_unit_items(column)
-    column.repository_stock_unit_items.map { |item| { id: item.id, label: item.data } }
-  end
-
   def stock_cell_payload
     stock_column = @repository.repository_stock_column
     return unless stock_column
 
     create_params[:repository_cells]&.find { |column_id, value| column_id.to_i == stock_column.id && value.present? }&.last
-  end
-
-  def log_stock_activity(repository_row, stock_payload)
-    stock_value = repository_row.repository_stock_value
-
-    Activities::CreateActivityService
-      .call(activity_type: :inventory_item_stock_set,
-            owner: current_user,
-            subject: @repository,
-            team: @repository.team,
-            message_items: {
-              repository: @repository.id,
-              repository_row: repository_row.id,
-              change_amount: stock_value.amount,
-              unit: stock_value.repository_stock_unit_item&.data,
-              new_amount: stock_value.amount,
-              comment: stock_payload[:comment]
-            })
   end
 
   def log_activity(type_of, repository_row, message_items = {})

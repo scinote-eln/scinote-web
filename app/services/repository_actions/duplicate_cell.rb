@@ -20,6 +20,7 @@ module RepositoryActions
         __send__("#{@cell.value_type.split('::').last.underscore}_extra_attributes", new_value)
       end
       new_value.save!
+      new_value
     end
 
     private

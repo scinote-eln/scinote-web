@@ -1,82 +1,75 @@
 # frozen_string_literal: true
 
 module RepositoryRows
-  class DuplicateRepositoryRowService
-    extend Service
-
+  # Creates a copy of source_row: the provided cells are created as in CreateRepositoryRowService,
+  # and the source row's cells that were not provided are copied over.
+  class DuplicateRepositoryRowService < CreateRepositoryRowService
     NOT_COPIED_COLUMN_TYPES = %w(RepositoryStockValue RepositoryStockConsumptionValue).freeze
 
-    attr_reader :errors, :repository_row
+    # Cells of the source row that a duplicate inherits unless the user overrides them.
+    # Also used to prefill the duplicate form (NewRowFormState), so both always agree.
+    def self.copyable_cells(source_row)
+      source_row.repository_cells
+                .joins(:repository_column)
+                .where.not(repository_columns: { data_type: NOT_COPIED_COLUMN_TYPES })
+    end
 
     def initialize(repository:, source_row:, user:, params:)
-      @repository = repository
+      super(repository: repository, user: user, params: params)
       @source_row = source_row
-      @user = user
-      @params = params
-      @errors = {}
-      @repository_row = nil
-    end
-
-    def call
-      return self unless mandatory_cells_filled?
-
-      ActiveRecord::Base.transaction do
-        @repository_row = @repository.repository_rows.new(name: @params.dig(:repository_row, :name))
-        @repository_row.created_by = @user
-        @repository_row.last_modified_by = @user
-        @repository_row.save!
-
-        provided_cells.each do |column_id, value|
-          column = @repository.repository_columns.find_by(id: column_id)
-          next if !column || value.blank?
-
-          RepositoryCell.create_with_value!(@repository_row, column, value, @user)
-        end
-
-        cells_to_copy.each do |cell|
-          RepositoryActions::DuplicateCell.new(cell, @repository_row, @user).call
-        end
-      rescue ActiveRecord::RecordInvalid => e
-        collect_errors(e.record)
-        raise ActiveRecord::Rollback
-      end
-
-      self
-    end
-
-    def succeed?
-      @errors.none?
     end
 
     private
 
-    def provided_cells
-      @provided_cells ||= (@params[:repository_cells] || {}).to_h.stringify_keys
+    # A mandatory value that was not provided counts if the source row has it, since it is copied.
+    def mandatory_values_row
+      @source_row
+    end
+
+    # Asset cells go last: copying them uploads files, so cheaper failures (e.g. a taken unique value)
+    # should happen before any upload.
+    def create_additional_cells
+      asset_cells, other_cells = cells_to_copy.partition { |cell| cell.value_type == 'RepositoryAssetValue' }
+
+      other_cells.each { |cell| copy_cell(cell) }
+      asset_cells.each do |cell|
+        value = copy_cell(cell)
+        copied_blobs.concat(ActiveStorage::Attachment.where(record: value.asset).includes(:blob).map(&:blob))
+      end
+    end
+
+    def copy_cell(cell)
+      writing_cell_of(cell.repository_column) do
+        RepositoryActions::DuplicateCell.new(cell, @repository_row, @user).call
+      end
+    end
+
+    # Copied files are uploaded to storage immediately and a rollback does not remove them.
+    def cleanup_after_rollback
+      copied_blobs.each do |blob|
+        blob.service.delete(blob.key)
+      rescue StandardError => e
+        Rails.logger.error("Failed to delete copied file #{blob.key} after rollback: #{e.message}")
+      end
+    end
+
+    def log_item_activity
+      Activities::CreateActivityService.call(activity_type: :copy_inventory_item,
+                                             owner: @user,
+                                             subject: @repository,
+                                             team: @repository.team,
+                                             message_items: { repository_row_new: @repository_row.id,
+                                                              repository_row_original: @source_row.id })
     end
 
     def cells_to_copy
-      @cells_to_copy ||= @source_row.repository_cells.includes(:repository_column).reject do |cell|
-        NOT_COPIED_COLUMN_TYPES.include?(cell.repository_column.data_type) ||
-          provided_cells.key?(cell.repository_column_id.to_s)
+      self.class.copyable_cells(@source_row).preload(:repository_column).reject do |cell|
+        provided_cells.key?(cell.repository_column_id.to_s)
       end
     end
 
-    def mandatory_cells_filled?
-      missing = MandatoryCellsValidator.call(repository: @repository, cells: provided_cells, existing_row: @source_row)
-      return true if missing.empty?
-
-      @errors[:repository_cells] = missing.to_h do |column|
-        [column.id, [I18n.t('repositories.mandatory_column.missing_value', column: column.name)]]
-      end
-      false
-    end
-
-    def collect_errors(record)
-      @errors[record.class.name.underscore] = record.errors.full_messages
-      @errors[:name] = record.errors.messages_for(:name) if record.is_a?(RepositoryRow) && record.errors.key?(:name)
-      return unless record.is_a?(RepositoryTextValue) && record.not_unique_error?
-
-      @errors[:unique_cells] = { record.repository_cell.repository_column_id => record.errors.messages_for(:data) }
+    def copied_blobs
+      @copied_blobs ||= []
     end
   end
 end
