@@ -55,6 +55,36 @@ describe Report, type: :model do
     end
   end
 
+  describe '.search' do
+    let(:owner) { create :user }
+    let(:member) { create :user }
+    let(:team) { create :team, created_by: owner }
+    let(:normal_user_role) do
+      UserRole.find_by(name: I18n.t('user_roles.predefined.normal_user')) || create(:normal_user_role)
+    end
+    let(:project) { create :project, team: team, created_by: owner }
+    let(:report) { create :report, name: 'Quarterly stability summary', project: project, team: team, user: owner }
+
+    before do
+      create_user_assignment(team, UserRole.find_predefined_owner_role, owner)
+      # The member joins the team before the report exists, so the report inherits a read assignment for them.
+      create_user_assignment(team, normal_user_role, member)
+      member.update!(current_team_id: team.id)
+      report
+    end
+
+    it 'does not return reports from projects the user cannot read' do
+      expect(report.user_assignments.find_by(user: member)&.user_role).to eq normal_user_role
+      expect(described_class.search(member, false, 'stability', member.teams)).to be_empty
+    end
+
+    it 'returns reports from projects the user can read' do
+      create_user_assignment(project, normal_user_role, member, owner)
+
+      expect(described_class.search(member, false, 'stability', member.teams)).to contain_exactly(report)
+    end
+  end
+
   describe '.generate_whole_project_report' do
     let(:user) { create :user }
     let(:team) { create :team, created_by: user }
