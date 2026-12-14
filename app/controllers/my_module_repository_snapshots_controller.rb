@@ -111,6 +111,7 @@ class MyModuleRepositorySnapshotsController < ApplicationController
         owner: current_user,
         subject: @my_module,
         team: @my_module.team,
+        project: @my_module.project,
         message_items: {
           my_module: @my_module.id,
           repository_snapshot: @repository_snapshot.id,
@@ -167,6 +168,7 @@ class MyModuleRepositorySnapshotsController < ApplicationController
       owner: current_user,
       subject: @my_module,
       team: @my_module.team,
+      project: @my_module.project,
       message_items: message_items
     )
   end

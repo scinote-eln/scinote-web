@@ -49,7 +49,7 @@ class ActivitiesService
                         (activities.subject_type = 'RepositoryRow' AND repository_rows.id IS NULL)")
 
     activities = Activity.from(activities, 'activities')
-    activities = activities.where(project: nil, team_id: teams).where.not(subject_type: %w(RepositoryBase RepositoryRow Protocol ResultBase Form))
+    activities = activities.where(project: nil, team_id: teams).where.not(subject_type: %w(RepositoryBase RepositoryRow Protocol ResultBase Form MyModule))
                            .or(activities.where(id: deleted_repository_activities.select(:id)))
                            .or(activities.where(subject_type: 'Protocol', subject_id: visible_protocol_templates.select(:id)))
                            .or(activities.where(project_id: visible_projects.select(:id)).where.not(subject_type: %w(Experiment MyModule ResultBase Result Protocol)))

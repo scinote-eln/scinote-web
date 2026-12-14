@@ -61,6 +61,19 @@ describe ActivitiesService do
       expect(load).not_to include(hidden)
     end
 
+    it 'hides module activities without a project for unreadable modules' do
+      foreign_module = create :my_module, experiment: create(:experiment, project: hidden_project),
+                                           created_by: other_user
+      hidden = activity(subject: foreign_module, type_of: :repository_snapshot_created)
+      expect(hidden.project_id).to be_nil
+      expect(load).not_to include(hidden)
+    end
+
+    it 'includes module activities without a project for readable modules' do
+      visible = activity(subject: my_module, type_of: :repository_snapshot_created)
+      expect(load).to include(visible)
+    end
+
     it 'includes activities of readable inventories and hides unreadable ones' do
       repository = create :repository, team: team, created_by: user
       create_user_assignment(repository, owner_role, user)
