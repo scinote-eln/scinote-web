@@ -42,4 +42,14 @@
   input[type="checkbox"].sci-toggle-checkbox:disabled:checked + .sci-toggle-checkbox-label {
     @apply !border-sn-sleepy-grey;
   }
+
+  /* Keyboard focus ring, same as .btn and .sci-checkbox. The input itself is invisible (opacity-0),
+     so the ring goes on the drawn switch. */
+  input[type="checkbox"].sci-toggle-checkbox:focus-visible {
+    @apply outline-none;
+  }
+
+  input[type="checkbox"].sci-toggle-checkbox:focus-visible + .sci-toggle-checkbox-label {
+    @apply outline outline-4 outline-sn-science-blue-hover;
+  }
 }
