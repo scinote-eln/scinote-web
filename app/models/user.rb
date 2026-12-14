@@ -413,6 +413,12 @@ class User < ApplicationRecord
     @permission_team || current_team
   end
 
+  def self.mentionable_in(team)
+    return all unless Rails.configuration.x.disable_out_of_team_mentions
+
+    team ? team.users : none
+  end
+
   def self.from_omniauth(auth)
     return nil unless auth.provider.present? && auth.uid.present?
 

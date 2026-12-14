@@ -86,6 +86,8 @@ module Scinote
 
     config.x.webhooks_enabled = ENV['ENABLE_WEBHOOKS'] == 'true'
 
+    config.x.disable_out_of_team_mentions = ENV['SCINOTE_DISABLE_OUT_OF_TEAM_MENTIONS'] == 'true'
+
     config.x.connected_devices_enabled = ENV['CONNECTED_DEVICES_ENABLED'] == 'true'
 
     config.x.custom_sanitizer_config = nil
