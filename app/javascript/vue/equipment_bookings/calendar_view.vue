@@ -23,6 +23,12 @@
     ref="deleteEventModal"
     e2eValue='equipmentBooking-deleteEventModal'
   ></ConfirmationModal>
+    <RecurringScopeModal
+      v-if="recurringEventToDelete"
+      mode="delete"
+      @confirm="deleteRecurringEvent"
+      @close="recurringEventToDelete = null"
+    />
   </div>
 </template>
 
@@ -33,13 +39,14 @@
   import { createEventModalPlugin } from '@schedule-x/event-modal'
   import ManageModal from './manage_modal.vue';
   import ConfirmationModal from '../shared/confirmation_modal.vue';
+  import RecurringScopeModal from './recurring_scope_modal.vue';
   import {
     createCalendar,
     createViewDay,
     createViewMonthGrid,
     createViewWeek,
   } from '@schedule-x/calendar'
-  import { createEventRecurrencePlugin, createEventsServicePlugin } from "@schedule-x/event-recurrence";
+  import { createEventsServicePlugin } from '@schedule-x/events-service';
   import { createCurrentTimePlugin } from '@schedule-x/current-time'
   import { createScrollControllerPlugin } from '@schedule-x/scroll-controller'
   import { createCalendarControlsPlugin } from '@schedule-x/calendar-controls'
@@ -79,9 +86,9 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
     data() {
       return {
         selectedEvent: null,
+        recurringEventToDelete: null,
         eventsServicePlugin: null,
         eventModalPlugin: null,
-        eventRecurrencePlugin: null,
         createCurrentTimePlugin: null,
         scrollControllerPlugin: null,
         calendarControlsPlugin: null
@@ -158,7 +165,6 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
 
       this.eventsServicePlugin = createEventsServicePlugin();
       this.eventModalPlugin = createEventModalPlugin();
-      this.eventRecurrencePlugin = createEventRecurrencePlugin();
       this.createCurrentTimePlugin = createCurrentTimePlugin();
       this.scrollControllerPlugin = createScrollControllerPlugin({
         initialScroll: '07:50'
@@ -220,8 +226,7 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
             component.openEventModatWithDateTime(startAt, endAt);
           },
         }
-      }, [this.eventRecurrencePlugin,
-          this.eventsServicePlugin,
+      }, [this.eventsServicePlugin,
           this.eventModalPlugin,
           this.createCurrentTimePlugin,
           this.scrollControllerPlugin,
@@ -230,7 +235,8 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
     components: {
       ScheduleXCalendar,
       ManageModal,
-      ConfirmationModal
+      ConfirmationModal,
+      RecurringScopeModal
     },
     watch: {
       loadEvents() {
@@ -255,16 +261,6 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
         if (repositoryRows.length === 1) return escapeHtml(repositoryRows[0].name);
 
         return escapeHtml(this.i18n.t('equipment_bookings.index.items_count', { count: repositoryRows.length }));
-      },
-      buildRRule(attrs) {
-        const { frequency, interval, interval_unit, repeat_count, repeat_until } = attrs;
-        if (!frequency || frequency === 'ONCE') return null;
-        if (frequency !== 'CUSTOM') return `FREQ=${frequency}`;
-        let rule = `FREQ=${interval_unit}`;
-        if (interval > 1) rule += `;INTERVAL=${interval}`;
-        if (repeat_count) rule += `;COUNT=${repeat_count}`;
-        else if (repeat_until) rule += `;UNTIL=${String(repeat_until).split(/[ T]/)[0].replace(/-/g, '')}T235959Z`;
-        return rule;
       },
       openEventModatWithDateTime(startAt, endAt) {
         this.selectedEvent = {
@@ -298,12 +294,28 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
         this.selectedEvent = eventToFormData(event);
       },
       async removeEvent(event) {
-        const ok = await this.$refs.deleteEventModal.show();
-        if (ok) {
-          axios.delete(event.attributes.urls.delete_url).then(() => {
+        if (event.attributes.recurring) {
+          this.recurringEventToDelete = event;
+          return;
+        }
+
+        if (await this.$refs.deleteEventModal.show()) {
+          this.deleteEvent(event);
+        }
+      },
+      deleteRecurringEvent(scope) {
+        const event = this.recurringEventToDelete;
+        this.recurringEventToDelete = null;
+        this.deleteEvent(event, { scope, occurrence_start_at: event.attributes.occurrence_start_at });
+      },
+      deleteEvent(event, params = {}) {
+        axios.delete(event.attributes.urls.delete_url, { params })
+          .then(() => {
             this.fetchEvents();
           })
-        }
+          .catch((error) => {
+            HelperModule.flashAlertMsg(error.response?.data?.errors || this.i18n.t('errors.general'), 'danger');
+          });
       },
 
       fetchEvents() {
@@ -330,11 +342,10 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
                 end = Temporal.Instant.from(event.attributes.end_at_string).toZonedDateTimeISO('UTC');
               }
 
-              const rrule = this.buildRRule(event.attributes);
               const itemsLabel = this.itemsLabel(event.attributes.subjects);
               const itemsMonthGrid = itemsLabel ? ` <span class="sx__event-items">· ${itemsLabel}</span>` : '';
               const itemsTimeGrid = itemsLabel ? `<div class="sx__time-grid-event-items truncate">${itemsLabel}</div>` : '';
-              const recurringIcon = rrule ? this.recurringIcon() : '';
+              const recurringIcon = event.attributes.recurring ? this.recurringIcon() : '';
 
               const startTime = event.attributes.start_at_formatted.split(' ')[event.attributes.start_at_formatted.split(' ').length - 1]
               const endTime = event.attributes.end_at_formatted.split(' ')[event.attributes.end_at_formatted.split(' ').length - 1]
@@ -359,8 +370,7 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
                 end: end,
                 color: eventSubTypeColor(event.attributes.event_sub_type),
                 attributes: event.attributes,
-                calendarId: eventSubTypeKey(event.attributes.event_sub_type),
-                rrule: rrule,
+                calendarId: eventSubTypeKey(event.attributes.event_sub_type) || 'no_type',
                 _customContent: {
                   monthGrid: labelMonthGrid,
                   timeGrid: labelTimeGrid

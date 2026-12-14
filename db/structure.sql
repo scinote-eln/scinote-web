@@ -481,7 +481,10 @@ CREATE TABLE public.calendar_events (
     start_date date,
     end_date date,
     description text,
-    last_reminded_occurrence_at timestamp(6) without time zone
+    last_reminded_occurrence_at timestamp(6) without time zone,
+    recurring_event_id bigint,
+    original_start_at timestamp(6) without time zone,
+    cancelled boolean DEFAULT false NOT NULL
 );
 
 
@@ -6292,6 +6295,13 @@ CREATE INDEX index_calendar_events_on_event_type ON public.calendar_events USING
 
 
 --
+-- Name: index_calendar_events_on_recurring_event_and_original_start; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_calendar_events_on_recurring_event_and_original_start ON public.calendar_events USING btree (recurring_event_id, original_start_at);
+
+
+--
 -- Name: index_calendar_events_on_team_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -10150,6 +10160,14 @@ ALTER TABLE ONLY public.checklists
 
 ALTER TABLE ONLY public.report_elements
     ADD CONSTRAINT fk_rails_831f89b951 FOREIGN KEY (checklist_id) REFERENCES public.checklists(id);
+
+
+--
+-- Name: calendar_events fk_rails_8371ff2fc2; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_events
+    ADD CONSTRAINT fk_rails_8371ff2fc2 FOREIGN KEY (recurring_event_id) REFERENCES public.calendar_events(id);
 
 
 --
