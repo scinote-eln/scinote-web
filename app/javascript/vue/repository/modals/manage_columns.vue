@@ -145,6 +145,10 @@ export default {
       this.$emit('reloadColumns');
     },
     onUniqueItemNamesSaved(settings) {
+      HelperModule.flashAlertMsg(
+        this.i18n.t('libraries.repository_columns.update.success_flash', { name: this.editingColumn?.headerName }),
+        'success'
+      );
       this.$emit('uniqueItemNamesChanged', settings);
       this.view = 'list';
       this.editingColumn = null;

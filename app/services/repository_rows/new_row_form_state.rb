@@ -44,7 +44,7 @@ module RepositoryRows
       cells = DuplicateRepositoryRowService.copyable_cells(@row_to_duplicate).preload(:repository_column, :value)
 
       {
-        name: DuplicateValidationService.duplicate_name(@row_to_duplicate.name),
+        name: DuplicateValidationService.duplicate_name(@repository, @row_to_duplicate.name),
         cells: cells.to_h do |cell|
           [cell.repository_column_id, serialize_repository_cell_value(cell, @repository.team, @repository)]
         end,

@@ -88,12 +88,12 @@ class RepositoryTextValue < ApplicationRecord
   def remember_conflicting_rows
     @cell_column = repository_cell&.repository_column
     @cell_row = repository_cell&.repository_row
-    @former_conflicting_row_ids = @cell_column&.enforce_unique? && @cell_row ? @cell_row.conflicting_row_ids : []
+    @former_conflicting_row_ids = @cell_column&.uniqueness_scan_target? && @cell_row ? @cell_row.conflicting_row_ids : []
   end
 
   def refresh_uniqueness_conflict
     return unless destroyed? || saved_change_to_data?
-    return unless @cell_column&.enforce_unique? && @cell_row&.uniqueness_conflict?
+    return unless @cell_column&.uniqueness_scan_target? && @cell_row&.uniqueness_conflict?
 
     RepositoryRow.find_by(id: @cell_row.id)&.refresh_uniqueness_conflict!(@former_conflicting_row_ids.to_a)
   end

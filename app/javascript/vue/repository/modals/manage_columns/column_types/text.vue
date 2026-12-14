@@ -25,6 +25,9 @@ export default {
     };
   },
   methods: {
+    disableEnforce() {
+      this.enforceUnique = false;
+    },
     valid() {
       return true;
     },

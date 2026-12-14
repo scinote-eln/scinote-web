@@ -44,7 +44,7 @@
           <%= t('repositories.show.archived_inventory_items', repository_name: @repository.name) %>
         <% end %>
       </div>
-      <div id="repositoryDuplicatesBanner" class="ml-auto pl-4"></div>
+      <div id="repositoryDuplicatesBanner" class="ml-auto pl-4 min-w-0"></div>
     </div>
   </div>
 
@@ -70,6 +70,8 @@
         :can-manage-repository="<%= can_manage_repository?(@repository) %>"
         :can-manage-filters="<%= can_manage_repository_filters?(@repository)%>"
         :uniqueness-conflicts-count="<%= RepositoryBase.inventory_integrity_enabled? && can_manage_repository_rows?(@repository) ? @repository.uniqueness_conflicts_count : 0 %>"
+        :duplicates-banner-dismissed="<%= @repository.uniqueness_banner_dismissed %>"
+        :track-duplicates="<%= RepositoryBase.inventory_integrity_enabled? && can_manage_repository_rows?(@repository) && !@repository.archived? %>"
         :can-enforce-table-state="<%= can_manage_repository_enforce_state?(@repository) %>"
         :archived="<%= @repository.archived? %>"
         create-url="<%= repository_repository_rows_path(@repository) if can_create_repository_rows?(@repository) %>"

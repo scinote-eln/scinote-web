@@ -240,10 +240,16 @@ en:
           attributes:
             name:
               not_unique: 'An item with this name already exists'
+        repository:
+          attributes:
+            enforce_unique_item_names:
+              duplicates_exist: 'There are duplicated values in this column so resolve them first before uniqueness can be enabled for this column.'
         repository_column:
           attributes:
             mandatory:
               not_allowed_for_stock: 'cannot be set for Stock columns'
+            enforce_unique:
+              duplicates_exist: 'There are duplicated values in this column so resolve them first before uniqueness can be enabled for this column.'
         repository_text_value:
           attributes:
             data:
@@ -3043,11 +3049,21 @@ en:
       title: "Enforce unique entries"
       case_sensitive: "Case sensitive unique entries (Text ≠ text)"
       case_insensitive: "Case insensitive unique entries (Text = text)"
+      checking_title: "Checking this column for duplicates"
+      checking_description: "We’ll highlight any duplicates we find."
+      duplicates_found_title: "Duplicates found"
+      duplicates_found_description: "There are duplicated values in this column so resolve them first before uniqueness can be enabled for this column."
+      show_duplicates: "Show duplicates"
+      download_duplicates: "Download duplicates"
     duplicates_banner:
       message_html:
         one: "<b>1 item</b> has duplicated values."
         other: "<b>%{count} items</b> have duplicated values."
+      short_message_html:
+        one: "<b>1</b> duplicate"
+        other: "<b>%{count}</b> duplicates"
       show_duplicates: "Show duplicates"
+      download_duplicates: "Download duplicates"
     archived_columns_locked_tooltip: "Columns can be managed in the Active state."
     enforce_table_state:
       title: "Enforce your column layout"

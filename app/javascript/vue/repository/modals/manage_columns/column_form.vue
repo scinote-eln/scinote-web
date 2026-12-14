@@ -23,6 +23,7 @@
         ref="nameFields"
         :enforceUniqueItemNames="enforceUniqueItemNames"
         :uniqueItemNamesCaseSensitive="uniqueItemNamesCaseSensitive"
+        v-bind="duplicatesBindings"
       />
       <hr v-if="typeComponent && dataType !== 'RepositoryTextValue'" />
       <component
@@ -32,13 +33,14 @@
         :column="column"
         :repositoryId="repositoryId"
         :kind="typeKind"
+        v-bind="dataType === 'RepositoryTextValue' ? duplicatesBindings : {}"
       />
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" @click="$emit('back')">
         {{ i18n.t('general.cancel') }}
       </button>
-      <button class="btn btn-success" :disabled="saving" @click="save" data-e2e="e2e-BT-invItems-manageColumns-save">
+      <button class="btn btn-success" :disabled="saving || !!duplicatesStatus" @click="save" data-e2e="e2e-BT-invItems-manageColumns-save">
         {{ column ? i18n.t('libraries.manange_modal_column.edit.button') : i18n.t('libraries.manange_modal_column.new.button') }}
       </button>
     </div>
@@ -65,7 +67,9 @@ import {
   repository_repository_columns_stock_column_path,
   repository_repository_columns_date_time_columns_path,
   repository_repository_columns_date_time_column_path,
-  update_unique_item_names_repository_path
+  update_unique_item_names_repository_path,
+  duplicates_scan_status_repository_path,
+  repository_path
 } from '../../../../routes.js';
 import NameTypeFields from './name_type_fields.vue';
 import NameColumnType from './column_types/name.vue';
@@ -103,6 +107,9 @@ const TYPE_COMPONENTS = {
   RepositoryDateTimeValue: DateTimeColumnType
 };
 
+const DUPLICATES_POLL_INTERVAL = 2000;
+const DUPLICATES_POLL_LIMIT = 150;
+
 const TYPE_KINDS = {
   RepositoryDateValue: 'date',
   RepositoryTimeValue: 'time',
@@ -128,10 +135,23 @@ export default {
       name: this.column?.headerName || '',
       dataType: (!isNameColumn && columnDataType) ? columnDataType.replace('RangeValue', 'Value') : 'RepositoryTextValue',
       nameError: null,
-      saving: false
+      saving: false,
+      duplicatesStatus: null,
+      duplicatesPollTimer: null
     };
   },
+  beforeUnmount() {
+    clearTimeout(this.duplicatesPollTimer);
+  },
   computed: {
+    duplicatesBindings() {
+      return {
+        duplicatesStatus: this.duplicatesStatus,
+        onUniquenessChanged: this.resetDuplicatesStatus,
+        onShowDuplicates: this.showDuplicates,
+        onDownloadDuplicates: this.downloadDuplicates
+      };
+    },
     isNameColumn() {
       return this.column?.field === 'name';
     },
@@ -165,6 +185,34 @@ export default {
     }
   },
   methods: {
+    uniquenessFields() {
+      return this.isNameColumn ? this.$refs.nameFields : this.$refs.typeFields;
+    },
+    resetDuplicatesStatus() {
+      clearTimeout(this.duplicatesPollTimer);
+      this.duplicatesStatus = null;
+    },
+    handleDuplicatesScan(scan, attempt = 0) {
+      if (scan.in_progress && attempt < DUPLICATES_POLL_LIMIT) {
+        this.duplicatesStatus = 'checking';
+        this.duplicatesPollTimer = setTimeout(() => {
+          axios.get(duplicates_scan_status_repository_path(this.repositoryId))
+            .then((response) => this.handleDuplicatesScan(response.data, attempt + 1))
+            .catch(() => this.handleDuplicatesScan({ in_progress: false }));
+        }, DUPLICATES_POLL_INTERVAL);
+        return;
+      }
+
+      this.duplicatesStatus = 'found';
+      this.uniquenessFields()?.disableEnforce();
+      if (scan.count !== undefined) window.repositoryTable?.setUniquenessConflictsCount(scan.count, false);
+    },
+    showDuplicates() {
+      window.open(repository_path(this.repositoryId, { show_duplicates: true }), '_blank');
+    },
+    downloadDuplicates() {
+      window.repositoryTable?.downloadDuplicates();
+    },
     saveNameColumn() {
       this.saving = true;
       axios.put(update_unique_item_names_repository_path(this.repositoryId), {
@@ -175,6 +223,10 @@ export default {
       }).catch((error) => {
         this.saving = false;
         const errors = error.response?.data || {};
+        if (errors.duplicates_scan) {
+          this.handleDuplicatesScan(errors.duplicates_scan);
+          return;
+        }
         const firstValue = Object.values(errors)[0];
         const message = Array.isArray(firstValue) ? firstValue[0] : firstValue;
         HelperModule.flashAlertMsg(message || this.i18n.t('general.error'), 'danger');
@@ -216,10 +268,14 @@ export default {
 
       request.then((response) => {
         this.saving = false;
-        this.$emit('saved', response.data.message);
+        this.$emit('saved', response.data?.data?.attributes?.message || response.data?.message);
       }).catch((error) => {
         this.saving = false;
         const errors = error.response?.data || {};
+        if (errors.duplicates_scan) {
+          this.handleDuplicatesScan(errors.duplicates_scan);
+          return;
+        }
         const columnErrors = errors.repository_column || errors;
         if (columnErrors.name) {
           this.nameError = Array.isArray(columnErrors.name) ? columnErrors.name[0] : columnErrors.name;

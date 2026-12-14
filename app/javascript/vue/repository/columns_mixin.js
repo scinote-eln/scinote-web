@@ -152,13 +152,15 @@ export default {
     }
   },
   methods: {
-    legacyColumnIds() {
+    legacyColumnIds(visibleOnly = false) {
       const headerIDs = [];
       const activeConfig = this.$refs.repositoryTable.gridApi?.getColumnState();
 
       if (activeConfig) {
         const pinnedSorted = activeConfig.filter(column => column.pinned === 'left').concat(activeConfig.filter(column => column.pinned !== 'left'));
         pinnedSorted.forEach((column) => {
+          if (visibleOnly && column.hide) return;
+
           const legacyId = this.repositoryColumnsDef.find((col) => col.field == column.colId)?.cellRendererParams?.legacyId;
           if (legacyId) {
             headerIDs.push(legacyId);
