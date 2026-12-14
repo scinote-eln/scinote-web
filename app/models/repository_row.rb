@@ -300,7 +300,7 @@ class RepositoryRow < ApplicationRecord
     RepositoryRow.where(id: former_conflicting_row_ids, uniqueness_conflict: true).find_each do |row|
       row.update_column(:uniqueness_conflict, false) if service.conflicts_of(row).empty?
     end
-    repository.update_column(:uniqueness_conflicts_count, repository.repository_rows.where(uniqueness_conflict: true).count)
+    repository.update_uniqueness_conflicts_count!(repository.repository_rows.where(uniqueness_conflict: true).count)
   end
 
   def conflicting_row_ids

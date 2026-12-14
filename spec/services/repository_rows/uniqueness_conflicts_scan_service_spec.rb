@@ -12,14 +12,18 @@ describe RepositoryRows::UniquenessConflictsScanService do
                             archived: archived
   end
 
-  def enforce_unique_names(case_sensitive: false)
-    repository.update_columns(enforce_unique_item_names: true, unique_item_names_case_sensitive: case_sensitive)
+  # Uniqueness requested but refused because of duplicates, so the column is covered by the duplicates report
+  def add_scan_target(target, case_sensitive)
+    targets = repository.reload.uniqueness_scan_targets.merge(target.to_s => case_sensitive)
+    repository.update_columns(uniqueness_scan_targets: targets)
   end
 
-  # Skips validations and callbacks, which refuse to enforce uniqueness while duplicates exist
-  def enforce_unique_values(column, case_sensitive: true)
-    column.update_columns(metadata: column.metadata.merge('enforce_unique' => true,
-                                                          'unique_case_sensitive' => case_sensitive))
+  def request_unique_names(case_sensitive: false)
+    add_scan_target(Repository::UNIQUENESS_SCAN_NAME_TARGET, case_sensitive)
+  end
+
+  def request_unique_values(column, case_sensitive: true)
+    add_scan_target(column.id, case_sensitive)
   end
 
   describe 'Name column' do
@@ -28,12 +32,12 @@ describe RepositoryRows::UniquenessConflictsScanService do
     let!(:third) { create_row('SAMPLE') }
     let!(:unique) { create_row('Other') }
 
-    it 'finds nothing while uniqueness is not enforced' do
+    it 'finds nothing while the Name column is not a scan target' do
       expect(result).to be_empty
     end
 
     it 'matches names ignoring case and surrounding whitespace' do
-      enforce_unique_names
+      request_unique_names
 
       expect(result).to contain_exactly(first.id, second.id, third.id)
     end
@@ -41,7 +45,7 @@ describe RepositoryRows::UniquenessConflictsScanService do
     it 'compares stored names as they are, without trimming' do
       padded = create_row('Other')
       padded.update_column(:name, "\tOther\n")
-      enforce_unique_names
+      request_unique_names
 
       expect(result).not_to include(unique.id, padded.id)
       expect(described_class.new(repository).conflicts_of(padded)).to be_empty
@@ -49,13 +53,13 @@ describe RepositoryRows::UniquenessConflictsScanService do
 
     it 'matches names exactly (after trimming) when case sensitive' do
       exact = create_row('Sample ')
-      enforce_unique_names(case_sensitive: true)
+      request_unique_names(case_sensitive: true)
 
       expect(result).to contain_exactly(first.id, exact.id)
     end
 
     it 'ignores archived items' do
-      enforce_unique_names
+      request_unique_names
       second.update_columns(archived: true)
       third.update_columns(archived: true)
 
@@ -78,32 +82,46 @@ describe RepositoryRows::UniquenessConflictsScanService do
       RepositoryCell.create_with_value!(third, other_column, 'same', user)
     end
 
-    it 'only scans columns with enforced uniqueness' do
-      enforce_unique_values(column, case_sensitive: false)
+    it 'only scans columns that are scan targets' do
+      request_unique_values(column, case_sensitive: false)
 
       expect(result).to contain_exactly(first.id, second.id)
     end
 
-    it 'respects case sensitivity of the column' do
-      enforce_unique_values(column, case_sensitive: true)
+    it 'respects the requested case sensitivity' do
+      request_unique_values(column, case_sensitive: true)
 
       expect(result).to be_empty
     end
 
     it 'lists an item duplicated in several columns once' do
-      enforce_unique_names
+      request_unique_names
       first.update_columns(name: 'B')
-      enforce_unique_values(column, case_sensitive: false)
-      enforce_unique_values(other_column)
+      request_unique_values(column, case_sensitive: false)
+      request_unique_values(other_column)
 
       expect(result).to contain_exactly(first.id, second.id, third.id)
     end
 
     it 'does not match values from other columns of the same item' do
       RepositoryCell.create_with_value!(second, other_column, 'Lot 43', user)
-      enforce_unique_values(column)
+      request_unique_values(column)
 
       expect(result).to be_empty
+    end
+
+    it 'does not scan columns with enforced uniqueness that are not scan targets' do
+      column.update_columns(metadata: { 'enforce_unique' => true, 'unique_case_sensitive' => false })
+
+      expect(result).to be_empty
+    end
+
+    it 'lists matches per target and an empty list for a deleted column' do
+      request_unique_values(column, case_sensitive: false)
+      add_scan_target(0, true)
+
+      expect(described_class.new(repository).conflicts_by_target)
+        .to match(column.id.to_s => contain_exactly(first.id, second.id), '0' => [])
     end
   end
 end

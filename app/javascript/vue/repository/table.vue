@@ -52,10 +52,12 @@
     </div>
     <teleport v-if="showDuplicatesBanner" to="#repositoryDuplicatesBanner">
       <DuplicatesBanner
-        :count="uniquenessConflictsCount"
+        :count="conflictsCount"
         :modelValue="showDuplicates"
         :repositoryId="repositoryId"
-        @update:modelValue="toggleShowDuplicates" />
+        @update:modelValue="toggleShowDuplicates"
+        @download="downloadDuplicates"
+        @close="dismissDuplicatesBanner" />
     </teleport>
     <teleport to="body">
       <ImportRepositoryModal
@@ -144,6 +146,8 @@ import {
   repository_restore_records_path,
   repository_delete_records_path,
   update_table_state_repository_path,
+  export_duplicates_repository_path,
+  dismiss_duplicates_banner_repository_path,
   user_setting_path
 } from '../../routes.js';
 
@@ -160,6 +164,8 @@ export default {
     canManageFilters: { type: Boolean, default: false },
     canEnforceTableState: { type: Boolean, default: false },
     uniquenessConflictsCount: { type: Number, default: 0 },
+    trackDuplicates: { type: Boolean, default: false },
+    duplicatesBannerDismissed: { type: Boolean, default: false },
     archived: { type: Boolean }
   },
   components: {
@@ -194,18 +200,33 @@ export default {
     activeFilter: [],
     filtersResetKey: 0,
     showDuplicates: false,
+    conflictsCount: 0,
+    bannerDismissed: false,
     activeTableState: null,
     activeTableStateLoaded: false
   }),
   created() {
     window.repositoryTable = this;
-    this.showDuplicates = this.showDuplicatesBanner && this.readShowDuplicates();
-    if (this.uniquenessConflictsCount === 0) this.storeShowDuplicates(false);
+    this.conflictsCount = this.uniquenessConflictsCount;
+    this.bannerDismissed = this.duplicatesBannerDismissed;
+    if (this.takeShowDuplicatesParam() && this.conflictsCount > 0) {
+      this.bannerDismissed = false;
+      this.showDuplicates = this.showDuplicatesBanner;
+    }
     this.loadActiveTableState();
     this.loadRepository();
   },
+  mounted() {
+    if (!this.trackDuplicates) return;
+
+    this.duplicatesSubscription = ActionCableConsumer.subscriptions.create(
+      { channel: 'RepositoryDuplicatesChannel', repository_id: this.repositoryId },
+      { received: (data) => this.setUniquenessConflictsCount(data.count, data.dismissed) }
+    );
+  },
   beforeUnmount() {
     delete window.repositoryTable;
+    if (this.duplicatesSubscription) ActionCableConsumer.subscriptions.remove(this.duplicatesSubscription);
   },
   computed: {
     deleteRowsDescription() {
@@ -213,10 +234,7 @@ export default {
               <p>${this.i18n.t('repositories.modal_delete_record.notice_warning_html')}</p>`;
     },
     showDuplicatesBanner() {
-      return this.uniquenessConflictsCount > 0 && !this.archived && this.currentViewMode !== 'archived';
-    },
-    showDuplicatesStorageKey() {
-      return `inventory_show_duplicates_${this.repositoryId}`;
+      return this.conflictsCount > 0 && !this.bannerDismissed && !this.archived && this.currentViewMode !== 'archived';
     },
     tablePostParams() {
       return {
@@ -617,26 +635,40 @@ export default {
         if (this.$refs.repositoryTable) this.$refs.repositoryTable.searchValue = '';
       }
       this.showDuplicates = value;
-      this.storeShowDuplicates(value);
       this.reloadingTable = true;
     },
-    readShowDuplicates() {
-      try {
-        return window.localStorage.getItem(this.showDuplicatesStorageKey) === 'true';
-      } catch {
-        return false;
-      }
+    // Set by "Show duplicates" in the Edit column modal; removed so a reload starts with the filter off
+    takeShowDuplicatesParam() {
+      const url = new URL(window.location.href);
+      if (!url.searchParams.has('show_duplicates')) return false;
+
+      url.searchParams.delete('show_duplicates');
+      window.history.replaceState(window.history.state, '', url);
+      return true;
     },
-    storeShowDuplicates(value) {
-      try {
-        if (value) {
-          window.localStorage.setItem(this.showDuplicatesStorageKey, 'true');
-        } else {
-          window.localStorage.removeItem(this.showDuplicatesStorageKey);
-        }
-        return true;
-      } catch {
-        return false;
+    downloadDuplicates() {
+      axios.post(export_duplicates_repository_path(this.repositoryId), {
+        header_ids: this.legacyColumnIds(true)
+      }).then((response) => {
+        HelperModule.flashAlertMsg(response.data.message, 'success');
+      }).catch((error) => {
+        HelperModule.flashAlertMsg(error.response?.data?.message || this.i18n.t('general.error'), 'danger');
+      });
+    },
+    dismissDuplicatesBanner() {
+      axios.post(dismiss_duplicates_banner_repository_path(this.repositoryId)).then(() => {
+        this.setUniquenessConflictsCount(this.conflictsCount, true);
+      }).catch(() => {
+        HelperModule.flashAlertMsg(this.i18n.t('general.error'), 'danger');
+      });
+    },
+    setUniquenessConflictsCount(count, dismissed = this.bannerDismissed) {
+      this.conflictsCount = count;
+      this.bannerDismissed = dismissed;
+      // The banner went away (last duplicate resolved or closed), so does its filter
+      if (!this.showDuplicatesBanner && this.showDuplicates) {
+        this.showDuplicates = false;
+        this.reloadingTable = true;
       }
     },
     applyFilters(filters) {

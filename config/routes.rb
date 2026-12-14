@@ -1014,6 +1014,9 @@ Rails.application.routes.draw do
         post :export_repository_stock_items
         put :update_table_state
         put :update_unique_item_names
+        get :duplicates_scan_status
+        post :export_duplicates
+        post :dismiss_duplicates_banner
       end
       namespace :repository_columns do
         resources :text_columns, only: %i(create update)

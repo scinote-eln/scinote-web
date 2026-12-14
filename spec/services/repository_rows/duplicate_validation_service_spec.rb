@@ -67,12 +67,11 @@ describe RepositoryRows::DuplicateValidationService do
       expect(service.error).to be_nil
     end
 
-    it 'fails when a duplicate name is taken, ignoring case' do
+    it 'passes when the first numbered name is taken, as the next free number is used' do
       create :repository_row, name: 'sample (1)', repository: repository, created_by: user
 
-      expect(service.error).to eq(:unique)
-      expect(described_class.new(repository, [row_one]).unique_errors)
-        .to eq(name: ['An item with this name already exists'])
+      expect(service.error).to be_nil
+      expect(described_class.new(repository, [row_one]).unique_errors).to eq({})
     end
 
     it 'does not check names when the repository does not enforce them' do
@@ -80,6 +79,33 @@ describe RepositoryRows::DuplicateValidationService do
       create :repository_row, name: 'Sample (1)', repository: repository, created_by: user
 
       expect(service.error).to be_nil
+    end
+  end
+
+  describe '.duplicate_name' do
+    let(:base_row) { create :repository_row, name: 'Sample', repository: repository, created_by: user }
+
+    it 'adds (1) to a name without numbered copies' do
+      expect(described_class.duplicate_name(repository, base_row.name)).to eq('Sample (1)')
+    end
+
+    it 'uses the next number after the highest taken one, ignoring case and archived state' do
+      create :repository_row, name: 'sample (1)', repository: repository, created_by: user
+      create :repository_row, name: 'Sample (3)', repository: repository, created_by: user, archived: true
+
+      expect(described_class.duplicate_name(repository, base_row.name)).to eq('Sample (4)')
+    end
+
+    it 'skips reserved names and does not touch numbers already in the name' do
+      expect(described_class.duplicate_name(repository, 'Batch (2024)', reserved: ['Batch (2024) (1)']))
+        .to eq('Batch (2024) (2)')
+    end
+
+    it 'treats LIKE wildcards in the name literally' do
+      create :repository_row, name: '50% (1)', repository: repository, created_by: user
+      create :repository_row, name: '50X (7)', repository: repository, created_by: user
+
+      expect(described_class.duplicate_name(repository, '50%')).to eq('50% (2)')
     end
   end
 end

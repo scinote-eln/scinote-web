@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 module RepositoryRows
-  # Finds rows that break a uniqueness rule: same item name, or same value in a unique text column.
+  # Finds rows that break a uniqueness rule: same item name, or same value in a text column.
+  # The duplicates report covers Repository#uniqueness_scan_targets with their requested case option.
   # Values are compared as stored (names and text values are stripped on save), case-insensitively unless the
   # setting says otherwise. Comparisons are built with Arel; user input is never interpolated into SQL.
   # name_taken? / text_value_taken? mirror the partial unique indexes (index_repository_rows_on_unique_name,
@@ -18,22 +19,34 @@ module RepositoryRows
     end
 
     def call
-      return [] unless @repository.is_a?(Repository)
+      conflicts_by_target.values.flatten.uniq
+    end
 
-      ids = @repository.enforce_unique_item_names? ? conflicting_ids(active_rows, name_key) : []
-      unique_text_columns.each { |column| ids.concat(conflicting_ids(text_rows(column).active, text_key(column))) }
-      ids.uniq
+    def conflicts_by_target
+      return {} unless @repository.is_a?(Repository)
+
+      scan_targets.to_h { |target, case_sensitive| [target, target_conflicting_ids(target, case_sensitive)] }
+    end
+
+    def scan_targets
+      @scan_targets ||= Repository.where(id: @repository.id).pick(:uniqueness_scan_targets).to_h
     end
 
     def conflicts_of(row)
       return [] unless @repository.is_a?(Repository)
 
-      ids = @repository.enforce_unique_item_names? ? matching_ids(active_rows, NAME, row.name, names_case_sensitive?) : []
-      unique_text_columns.each do |column|
-        value = row.repository_cells.find_by(repository_column_id: column.id)&.value
+      ids = []
+      scan_targets.each do |target, case_sensitive|
+        if target == Repository::UNIQUENESS_SCAN_NAME_TARGET
+          ids.concat(matching_ids(active_rows, NAME, row.name, case_sensitive))
+          next
+        end
+
+        column = scan_target_column(target)
+        value = column && row.repository_cells.find_by(repository_column_id: column.id)&.value
         next unless value.is_a?(RepositoryTextValue)
 
-        ids.concat(matching_ids(text_rows(column).active, TEXT_DATA, value.data, column.unique_case_sensitive?))
+        ids.concat(matching_ids(text_rows(column).active, TEXT_DATA, value.data, case_sensitive))
       end
       ids.uniq - [row.id]
     end
@@ -76,6 +89,21 @@ module RepositoryRows
     end
 
     private
+
+    def target_conflicting_ids(target, case_sensitive)
+      return conflicting_ids(active_rows, match_key(NAME, case_sensitive)) if target == Repository::UNIQUENESS_SCAN_NAME_TARGET
+
+      column = scan_target_column(target)
+      column ? conflicting_ids(text_rows(column).active, match_key(TEXT_DATA, case_sensitive)) : []
+    end
+
+    def scan_target_column(target)
+      @scan_target_columns ||= {}
+      return @scan_target_columns[target] if @scan_target_columns.key?(target)
+
+      @scan_target_columns[target] =
+        @repository.repository_columns.find_by(id: target, data_type: Extends::REPOSITORY_DATA_TYPES[:RepositoryTextValue])
+    end
 
     def names_case_sensitive?
       @repository.unique_item_names_case_sensitive?

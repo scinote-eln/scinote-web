@@ -1,9 +1,14 @@
 module RepositoryRows
   class DuplicateValidationService
-    DUPLICATE_NAME_SUFFIX = ' (1)'
-
-    def self.duplicate_name(name)
-      "#{name}#{DUPLICATE_NAME_SUFFIX}"
+    # "Sample" -> "Sample (1)", then "Sample (2)", ... skipping numbers already used in the inventory (any case)
+    def self.duplicate_name(repository, name, reserved: [])
+      base = name.to_s.strip
+      numbered = /\A#{Regexp.escape(base)} \((\d+)\)\z/i
+      names = repository.repository_rows
+                        .where('repository_rows.name ILIKE ?', "#{ActiveRecord::Base.sanitize_sql_like(base)} (%)")
+                        .pluck(:name)
+      numbers = (names + reserved).filter_map { |taken| taken.strip[numbered, 1]&.to_i }
+      "#{base} (#{(numbers.max || 0) + 1})"
     end
 
     def initialize(repository, repository_rows)
@@ -49,7 +54,12 @@ module RepositoryRows
     def duplicate_names_taken?
       return false unless @repository.is_a?(Repository) && @repository.enforce_unique_item_names?
 
-      names = @repository_rows.map { |row| unique_name_key(self.class.duplicate_name(row.name).strip) }
+      reserved = []
+      names = @repository_rows.map do |row|
+        name = self.class.duplicate_name(@repository, row.name, reserved: reserved)
+        reserved << name
+        unique_name_key(name)
+      end
       return true if names.uniq.size != names.size
 
       @repository.repository_rows

@@ -15,12 +15,20 @@ module RepositoryColumns
         log_activity(:edit_column_inventory)
       else
         errors[:repository_column] = @column.errors.messages
+        scan_for_duplicates if @column.errors.of_kind?(:enforce_unique, :duplicates_exist)
       end
 
       self
     end
 
     private
+
+    def scan_for_duplicates
+      return unless @column.repository.is_a?(Repository)
+
+      @column.repository.scan_for_duplicates!(@column.id, @column.unique_case_sensitive?)
+      errors[:duplicates_scan] = @column.repository.duplicates_scan_status
+    end
 
     def column_attributes
       @params[:repository_status_items_attributes]&.map do |m|

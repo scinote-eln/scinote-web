@@ -10,6 +10,7 @@ class Repository < RepositoryBase
   include Shareable
 
   ID_PREFIX = 'IN'
+  UNIQUENESS_SCAN_NAME_TARGET = 'name'
   include PrefixedIdModel
 
   belongs_to :archived_by,
@@ -33,7 +34,7 @@ class Repository < RepositoryBase
   after_save :unassign_unshared_items, if: :saved_change_to_permission_level
   after_save :unlink_unshared_items, if: -> { saved_change_to_permission_level? && !globally_shared? }
   after_update :sync_unique_name_settings, if: :unique_item_names_settings_changed?
-  after_commit :schedule_uniqueness_conflicts_scan, on: :update, if: :unique_item_names_settings_changed?
+  after_commit :remove_name_scan_target, on: :update, if: -> { unique_item_names_settings_changed? && enforce_unique_item_names? }
 
   validates :name,
             presence: true,
@@ -204,6 +205,48 @@ class Repository < RepositoryBase
     archived?
   end
 
+  def scan_for_duplicates!(target, case_sensitive)
+    return unless RepositoryBase.inventory_integrity_enabled?
+
+    Repository.where(id: id).update_all(
+      ['uniqueness_scan_targets = uniqueness_scan_targets || jsonb_build_object(?::text, ?::boolean), ' \
+       'uniqueness_banner_dismissed = FALSE',
+       target.to_s, case_sensitive ? true : false]
+    )
+    RepositoryUniquenessConflictsScanJob.run(id)
+  end
+
+  def update_uniqueness_conflicts_count!(count)
+    update_column(:uniqueness_conflicts_count, count)
+    broadcast_duplicates_banner
+  end
+
+  def dismiss_duplicates_banner!
+    update_column(:uniqueness_banner_dismissed, true)
+    broadcast_duplicates_banner
+  end
+
+  def broadcast_duplicates_banner
+    count, dismissed = Repository.where(id: id).pick(:uniqueness_conflicts_count, :uniqueness_banner_dismissed)
+    RepositoryDuplicatesChannel.broadcast_to(self, count: count, dismissed: dismissed)
+  end
+
+  def duplicates_scan_status
+    requested_at, count = Repository.where(id: id).pick(:uniqueness_scan_requested_at, :uniqueness_conflicts_count)
+    { in_progress: requested_at.present?, count: count.to_i }
+  end
+
+  # With case_sensitive, removes only if unchanged, so a concurrent new request is kept
+  def remove_uniqueness_scan_target!(target, case_sensitive: nil)
+    scope = Repository.where(id: id)
+    scope = if case_sensitive.nil?
+              scope.where('uniqueness_scan_targets -> ?::text IS NOT NULL', target.to_s)
+            else
+              scope.where('uniqueness_scan_targets -> ?::text = to_jsonb(?::boolean)', target.to_s, case_sensitive)
+            end
+    scope.update_all(['uniqueness_scan_targets = uniqueness_scan_targets - ?::text', target.to_s]).positive?
+  end
+
   private
 
   def unique_item_names_settings_changed?
@@ -229,8 +272,8 @@ class Repository < RepositoryBase
                                unique_name_case_sensitive: enforce_unique_item_names? && unique_item_names_case_sensitive?)
   end
 
-  def schedule_uniqueness_conflicts_scan
-    RepositoryUniquenessConflictsScanJob.schedule(id)
+  def remove_name_scan_target
+    RepositoryUniquenessConflictsScanJob.schedule(id) if remove_uniqueness_scan_target!(UNIQUENESS_SCAN_NAME_TARGET)
   end
 
   def sync_name_with_snapshots

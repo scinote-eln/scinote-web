@@ -249,16 +249,18 @@ describe RepositoryRowsController, type: :controller do
         expect(response.parsed_body['row_to_duplicate']['cells'].keys).to contain_exactly(text_column.id.to_s)
       end
 
-      it 'returns the failed unique validations' do
+      it 'returns the failed unique validations, numbering the name past taken copies' do
         text_column.update!(enforce_unique: true)
         repository.update!(enforce_unique_item_names: true)
         create :repository_row, name: 'Original (1)', repository: repository, created_by: user
 
         action
 
-        errors = response.parsed_body['row_to_duplicate']['errors']
-        expect(errors['name']).to eq(['An item with this name already exists'])
-        expect(errors['unique_cells']).to eq(text_column.id.to_s => ['An item with this value already exists'])
+        row_to_duplicate = response.parsed_body['row_to_duplicate']
+        expect(row_to_duplicate['name']).to eq('Original (2)')
+        expect(row_to_duplicate['errors']['name']).to be_nil
+        expect(row_to_duplicate['errors']['unique_cells'])
+          .to eq(text_column.id.to_s => ['An item with this value already exists'])
       end
 
       it 'loads cell values with a fixed number of queries regardless of the cell count' do

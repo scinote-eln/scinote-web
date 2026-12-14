@@ -45,8 +45,9 @@ class RepositoryColumn < ApplicationRecord
   after_update :sync_unique_text_values, if: :uniqueness_settings_changed?
 
   before_destroy :nulify_stock_consumption
-  after_commit :schedule_uniqueness_conflicts_scan, on: :update, if: :uniqueness_settings_changed?
-  after_commit :rescan_uniqueness_conflicts, on: :destroy, if: -> { enforce_unique? && repository&.uniqueness_conflicts_count.to_i.positive? }
+  # Single registration: Rails keeps only the last after_commit per method
+  after_commit :remove_uniqueness_scan_target, on: %i(update destroy),
+                                             if: -> { destroyed? || (uniqueness_settings_changed? && enforce_unique?) }
 
   scope :list_type, -> { where(data_type: 'RepositoryListValue') }
   scope :asset_type, -> { where(data_type: 'RepositoryAssetValue') }
@@ -112,6 +113,10 @@ class RepositoryColumn < ApplicationRecord
     unique_case_sensitive != false
   end
 
+  def uniqueness_scan_target?
+    repository_text_value? && repository.is_a?(Repository) && repository.uniqueness_scan_targets.key?(id.to_s)
+  end
+
   def delimiter_char
     Constants::REPOSITORY_LIST_ITEMS_DELIMITERS_MAP[metadata['delimiter']&.to_sym] || "\n"
   end
@@ -164,10 +169,11 @@ class RepositoryColumn < ApplicationRecord
                .update_all(unique_column_id: id)
   end
 
-  def schedule_uniqueness_conflicts_scan
+  def remove_uniqueness_scan_target
+    return unless repository.is_a?(Repository) && repository.remove_uniqueness_scan_target!(id)
+
     RepositoryUniquenessConflictsScanJob.schedule(repository_id)
   end
-  alias rescan_uniqueness_conflicts schedule_uniqueness_conflicts_scan
 
   def mandatory_not_allowed_for_stock
     errors.add(:mandatory, :not_allowed_for_stock) if repository_stock_value?

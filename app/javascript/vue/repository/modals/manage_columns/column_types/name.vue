@@ -25,6 +25,9 @@ export default {
     };
   },
   methods: {
+    disableEnforce() {
+      this.enforceUnique = false;
+    },
     payload() {
       return {
         enforce_unique_item_names: this.enforceUnique,
