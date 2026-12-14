@@ -5656,6 +5656,21 @@ en:
         with_icons: "With icons"
         with_disabled_tab: "With a disabled tab (Experiments)"
         states: "States: default, hover, focus, disabled (unselected), then default, focus (selected)"
+      additional_settings_toggle:
+        title: "Response validation"
+        "off": "Off: collapsed to the header"
+        "on": "On: the stack shows the additional settings"
+        stack: "Stack: any content"
+        populated: "Populated: an example with two radio options in the stack"
+        unique:
+          title: "Enforce unique entries"
+          case_sensitive: "Case sensitive unique entries (Text ≠ text)"
+          case_insensitive: "Case insensitive unique entries (Text = text)"
+        usage_title: "How to use"
+        usage_text: "Put the additional settings between the tags. They are the stack: shown one under the other, 8px apart, only while the switch is on."
+        usage_model: "v-model (Boolean): the switch. Save it with the rest of the form."
+        usage_title_prop: "title (String): the setting's name. It also labels the switch for screen readers."
+        usage_owner: "The screen using the component owns the stack content and its values, including what happens to them when the switch is turned off (clear or keep)."
 
   errors:
     general: "Something went wrong."

@@ -1,0 +1,53 @@
+@layer components {
+  /* Additional settings toggle: a grey panel with a title and a switch. Off, it's collapsed to the
+     header; on, the stack below the header shows the additional settings.
+     Markup lives in app/javascript/vue/shared/additional_settings_toggle.vue. The switch is the
+     existing .sci-toggle-checkbox, unchanged. */
+  .sci-additional-settings-toggle {
+    @apply flex w-full flex-col rounded-lg bg-sn-super-light-grey p-4;
+  }
+
+  .sci-additional-settings-toggle-header {
+    @apply flex min-h-6 items-center justify-between gap-4;
+  }
+
+  .sci-additional-settings-toggle-title {
+    @apply m-0 min-w-0 cursor-pointer text-base font-semibold leading-6 text-sn-black;
+  }
+
+  .sci-additional-settings-toggle-header .sci-toggle-checkbox-container {
+    @apply shrink-0;
+  }
+
+  /* Keyboard focus on the switch, same ring as .btn and .sci-checkbox. Scoped to this component:
+     the shared .sci-toggle-checkbox has no focus style yet (separate ticket). */
+  .sci-additional-settings-toggle-header input[type="checkbox"].sci-toggle-checkbox:focus-visible {
+    @apply outline-none;
+  }
+
+  .sci-additional-settings-toggle-header input[type="checkbox"].sci-toggle-checkbox:focus-visible + .sci-toggle-checkbox-label {
+    @apply outline outline-4 outline-sn-science-blue-hover;
+  }
+
+  /* The stack is the animated box; its content carries the 8px below the header, so that space
+     opens and closes with the stack instead of jumping at the end of the animation. */
+  .sci-additional-settings-toggle-stack-content {
+    @apply flex flex-col gap-2 pt-2;
+  }
+}
+
+/* Expand/collapse: height and opacity, 150ms. Outside @layer components on purpose: Vue adds these
+   class names at runtime, so Tailwind can't find them in the templates and would drop them.
+   Clipping only while animating, so focus rings inside the stack aren't cut off. */
+.sci-additional-settings-toggle-stack-enter-active,
+.sci-additional-settings-toggle-stack-leave-active {
+  overflow: hidden;
+  transition: height 150ms ease-out, opacity 150ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sci-additional-settings-toggle-stack-enter-active,
+  .sci-additional-settings-toggle-stack-leave-active {
+    transition: none;
+  }
+}
