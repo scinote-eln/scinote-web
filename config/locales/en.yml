@@ -2619,6 +2619,9 @@ en:
       show_active_items: "Show active items"
       show_archived_items: "Show archived items"
       no_active_repository_rows_archived_repository: "This inventory is archived and can't have active items."
+      no_rows:
+        active: "No items in this inventory yet."
+        archived: "No archived items."
       archived_view_label:
         active: "These are individually archived items from the %{repository_name} inventory. The inventory itself is active."
         archived_on: "Inventory archived on"
@@ -5404,6 +5407,7 @@ en:
       total: "%{count} total"
     show: 'Show:'
     rows: 'rows'
+    no_rows: 'No items to show.'
   tiny_mce:
     upload_window_title: 'Insert an image from your computer'
     upload_window_label: 'Choose an image'

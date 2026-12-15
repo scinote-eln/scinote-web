@@ -70,10 +70,13 @@
 
   .modal .close {
     @apply opacity-100 text-2xl leading-6 h-7 flex w-7 items-center justify-center;
+    color: var(--sn-black);
   }
 
-  .modal .close:hover {
+  .modal .close:hover,
+  .modal .close:focus {
     @apply opacity-100;
+    color: var(--sn-black);
   }
 
   .modal .modal-description {

@@ -65,6 +65,7 @@
           :gridOptions="gridOptions"
           :getRowClass="getRowClass"
           :enableCellTextSelection="true"
+          :overlayNoRowsTemplate="overlayNoRowsTemplate"
           @grid-ready="onGridReady"
           @first-data-rendered="onFirstDataRendered"
           @sortChanged="setOrder"
@@ -241,6 +242,9 @@ export default {
     hiddenDataMessage: {
       type: String
     },
+    noRowsMessage: {
+      type: String
+    },
     tableOnly: {
       type: Boolean,
       default: false
@@ -347,6 +351,10 @@ export default {
       return {
         items: JSON.stringify(this.selectedRows.map((row) => ({ id: row.id, type: row.type })))
       };
+    },
+    overlayNoRowsTemplate() {
+      const message = this.noRowsMessage || this.i18n.t('datatable.no_rows');
+      return `<span class="text-sm font-normal text-sn-black">${message}</span>`;
     },
     gridOptions() {
       return {
