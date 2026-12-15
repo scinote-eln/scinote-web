@@ -26,6 +26,7 @@
       @tableStateSaved="onTableStateSaved"
       :objectArchived="archived"
       :hiddenDataMessage="i18n.t('repositories.show.no_active_repository_rows_archived_repository')"
+      :noRowsMessage="isArchivedView ? i18n.t('repositories.show.no_rows.archived') : i18n.t('repositories.show.no_rows.active')"
       @showTextCell="showTextCellModal"
       @updateCell="updateCell"
       @uploadFile="uploadFile"

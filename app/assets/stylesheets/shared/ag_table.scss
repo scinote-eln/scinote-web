@@ -1,5 +1,11 @@
 .ag-root-wrapper {
-  --agg-row-border-color: var(--sn-light-grey);
+  --ag-foreground-color: var(--sn-black);
+  --ag-data-color: var(--sn-black);
+  --ag-secondary-foreground-color: var(--sn-black);
+  --ag-header-foreground-color: var(--sn-black);
+  --ag-icon-font-color: var(--sn-black);
+  --ag-border-color: var(--sn-grey-500);
+  --ag-row-border-color: var(--sn-light-grey);
   --ag-odd-row-background-color: var(--sn-white);
   --ag-header-background-color: var(--sn-light-grey);
   --ag-selected-row-background-color: var(--sn-super-light-blue);
@@ -24,6 +30,12 @@
   .ag-header {
     border-bottom: 0;
     border-radius: .25rem .25rem 0 0;
+  }
+
+  .customHeaderLabel {
+    color: var(--sn-black);
+    font-size: 14px;
+    font-weight: 600;
   }
 
   .ag-input-field-input {

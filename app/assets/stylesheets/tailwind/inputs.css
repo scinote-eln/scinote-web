@@ -21,7 +21,8 @@
   }
 
   .sci-input-container-v2 input {
-    @apply w-full h-full bg-transparent p-0.5 border rounded outline-none absolute top-0 pl-2 border-sn-sleepy-grey;
+    @apply w-full h-full bg-transparent p-0.5 border rounded outline-none absolute top-0 pl-2;
+    border-color: var(--sn-sleepy-grey);
   }
 
   .sci-input-container-v2 input::placeholder {
@@ -83,7 +84,8 @@
   }
 
   .sci-input-container-v2 textarea {
-    @apply w-full h-full bg-transparent px-2 border rounded outline-none absolute top-0 border-sn-sleepy-grey;
+    @apply w-full h-full bg-transparent px-2 border rounded outline-none absolute top-0;
+    border-color: var(--sn-sleepy-grey);
   }
 
   .sci-input-container-v2 textarea::placeholder {
@@ -92,6 +94,10 @@
 
   .sci-input-container-v2 textarea:focus {
     @apply border-sn-science-blue;
+  }
+
+  .sci-input-container-v2 textarea:hover {
+    border-color: var(--sn-science-blue-hover);
   }
 
   .sci-input-container-v2 textarea:disabled {
