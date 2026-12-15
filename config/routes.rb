@@ -1387,6 +1387,7 @@ Rails.application.routes.draw do
         collection do
           get :test_select
           get :test_table
+          post :actions_toolbar
         end
       end
       resources  :activity_statistics, only: %i(index) do

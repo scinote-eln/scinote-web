@@ -2,7 +2,7 @@
   <div class="p-4 w-full rounded bg-sn-light-grey min-h-[68px]" data-e2e="e2e-CO-actionToolbar">
     <div class="flex gap-4 items-center h-full">
       <div v-if="loading && !actions.length" class="sn-action-toolbar__action">
-        <a class="rounded flex items-center py-1.5 px-2.5 bg-transparent text-transparent no-underline"></a>
+        <span class="btn btn-sm invisible" aria-hidden="true"></span>
       </div>
       <div v-if="!loading && actions.length === 0" class="text-sn-grey-grey">
         {{ i18n.t('action_toolbar.no_actions') }}
@@ -12,8 +12,7 @@
           :class="{ 'disable-click': disabledActions[action.name] }"
           :data-sn-tooltip="action.disabled ? action.tooltip : null">
           <a v-if="action.disabled"
-            :class="`rounded flex gap-2 items-center py-1.5 px-1.5 xl:px-2.5 bg-sn-white text-sn-grey cursor-not-allowed
-                    hover:no-underline focus:no-underline hover:text-sn-grey ${action.button_class || ''}`"
+            :class="[buttonClasses, 'disabled', action.button_class]"
             href="#"
             aria-disabled="true"
             :id="action.button_id"
@@ -22,8 +21,7 @@
             <i :class="action.icon"></i>
             <span class="tw-hidden xl:inline-block">{{ action.label }}</span>
           </a>
-          <a v-else :class="`rounded flex gap-2 items-center py-1.5 px-1.5 xl:px-2.5 hover:text-sn-white hover:bg-sn-blue
-                    bg-sn-white color-sn-blue hover:no-underline focus:no-underline ${action.button_class}`"
+          <a v-else :class="[buttonClasses, action.button_class]"
             :href="(['link', 'remote-modal']).includes(action.type) ? action.path : '#'"
 
             :data-target="action.target"
@@ -40,8 +38,7 @@
           <GeneralDropdown ref="dropdown" position="right" :closeOnClick="true">
             <template v-slot:field>
               <span
-                :class="`rounded flex gap-2 text-sn-blue items-center py-1.5 px-1.5 xl:px-2.5 hover:text-sn-white hover:bg-sn-blue
-                  bg-sn-white color-sn-blue hover:no-underline focus:no-underline`"
+                :class="buttonClasses"
                 :title="action.label"
                 :data-e2e="`e2e-BT-actionToolbar-${action.name}`"
               >
@@ -80,6 +77,11 @@ export default {
     GeneralDropdown
   },
   mixins: [tooltipMixin],
+  computed: {
+    buttonClasses() {
+      return 'btn btn-light btn-sm icon-btn xl:!pr-3';
+    }
+  },
   data() {
     return {
       actions: [],

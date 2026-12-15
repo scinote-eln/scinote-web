@@ -1,15 +1,42 @@
-<div  class="mb-8">
+<div class="mb-8">
+  <p class="text-sm text-sn-grey mt-0 mb-4">
+    Select rows to show the action bar. "New row" opens the add-row bar: Save stays disabled until the name has at least 2 characters.
+  </p>
   <div id="table" class="h-[500px]">
     <data-table
       :column-defs="columnDefs"
-      table-id="TestDataTable"
+      table-id="test_data_table"
       :data-url="dataUrl"
       :reloading-table="reloadingTable"
       :toolbar-actions="toolbarActions"
       :actions-url="actionsUrl"
+      :active-page-url="activePageUrl"
+      :archived-page-url="archivedPageUrl"
+      :current-view-mode="currentViewMode"
+      :view-renders="viewRenders"
+      :new-row-template="newRowTemplate"
+      :adding-new-row="addingNewRow"
       scroll-mode="infinite"
       :filters="filters"
-  ></data-table>
+      @table-reloaded="reloadingTable = false"
+      @demo-create="addingNewRow = true"
+      @create-row="createRow"
+      @cancel-creation="addingNewRow = false"
+      @demo-light="notify"
+      @demo-import-file="notify"
+      @demo-import-url="notify"
+      @demo-edit="notify"
+      @demo-duplicate="notify"
+      @demo-archive="notify"
+      @demo-export-csv="notify"
+      @demo-export-xlsx="notify"
+    >
+      <template #card="{ params }">
+        <div class="p-4 bg-sn-white border border-solid border-sn-light-grey rounded">
+          <div class="font-semibold">{{ params.name }}</div>
+        </div>
+      </template>
+    </data-table>
   </div>
 </div>
 

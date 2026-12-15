@@ -12,7 +12,7 @@
               class="text-sn-blue cursor-pointer shrink-0 inline-block text-sm leading-[unset]">
           {{ i18n.t('experiments.card.more') }}
         </span>
-        <span v-else-if="params.data.permissions.manage" @click.stop="showDescriptionModal" class="text-sn-blue cursor-pointer shrink-0 inline-block text-sm leading-[unset]">
+        <span v-else-if="params.data.permissions?.manage" @click.stop="showDescriptionModal" class="text-sn-blue cursor-pointer shrink-0 inline-block text-sm leading-[unset]">
           {{ i18n.t('experiments.card.add_description') }}
         </span>
       </div>
