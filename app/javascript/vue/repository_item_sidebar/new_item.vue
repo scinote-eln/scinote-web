@@ -37,7 +37,9 @@
               <div v-if="section.columns.length" class="flex flex-col gap-4">
                 <template v-for="(column, columnIndex) in section.columns" :key="column.id">
                   <div v-if="columnIndex > 0" class="sci-divider"></div>
-                  <div class="font-semibold">{{ column.name }}</div>
+                  <div class="font-semibold">
+                    {{ column.name }}<span v-if="column.mandatory" class="text-sn-alert-passion">*</span>
+                  </div>
                   <NewItemCell
                     :column="column"
                     :repositoryId="repositoryId"
