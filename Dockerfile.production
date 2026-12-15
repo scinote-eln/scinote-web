@@ -26,7 +26,6 @@ ENV BUNDLE_APP_CONFIG=.bundle
 ENV BUNDLE_BUILD__SASSC=--disable-march-tune-native
 
 COPY . $APP_HOME
-RUN rm -f $APP_HOME/config/application.yml $APP_HOME/production.env
 WORKDIR $APP_HOME
 RUN \
   --mount=target=/usr/src/app/tmp/bundle,type=cache \
