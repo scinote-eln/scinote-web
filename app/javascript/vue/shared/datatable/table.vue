@@ -86,17 +86,17 @@
       </div>
       <div v-if="addingNewRow" class="p-4 w-full rounded bg-sn-light-grey min-h-[68px]">
         <div class="flex gap-4 items-center h-full">
-          <button class="rounded flex gap-2 items-center text-sn-blue outline-none border-0 py-1.5 px-1.5 xl:px-2.5 hover:text-sn-white hover:bg-sn-blue
-                       bg-sn-white color-sn-blue hover:no-underline focus:no-underline cursor-pointer"
-            :class="{ 'opacity-50 pointer-events-none': !isValidTemplate }"
+          <button class="btn btn-light btn-sm icon-btn xl:!pr-3"
+            :disabled="!isValidTemplate"
             :title="i18n.t('general.save') "
+            data-e2e="e2e-BT-addRowToolbar-save"
             @click="createRow">
             <i class="sn-icon sn-icon-save"></i>
             <span class="tw-hidden xl:inline-block">{{ i18n.t('general.save') }}</span>
           </button>
-          <button class="rounded flex gap-2 items-center text-sn-blue outline-none border-0 py-1.5 px-1.5 xl:px-2.5 hover:text-sn-white hover:bg-sn-blue
-                       bg-sn-white color-sn-blue hover:no-underline focus:no-underline cursor-pointer"
+          <button class="btn btn-light btn-sm icon-btn xl:!pr-3"
             :title="i18n.t('general.cancel') "
+            data-e2e="e2e-BT-addRowToolbar-cancel"
             @click="cancelCreation">
             <i class="sn-icon sn-icon-close"></i>
             <span class="tw-hidden xl:inline-block">{{ i18n.t('general.cancel') }}</span>
