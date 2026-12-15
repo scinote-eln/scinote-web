@@ -1,0 +1,43 @@
+# Version control and CI
+.git
+.github
+.gitlab-ci.yml
+
+# Secrets and local config
+.env*
+*.env
+config/application.yml
+config/master.key
+config/credentials/*.key
+*.pem
+
+# Local Bundler state (would override the image's Bundler settings)
+.bundle
+vendor/bundle
+
+# Runtime state
+log/*
+tmp/*
+storage/*
+!log/.keep
+!tmp/.keep
+!storage/.keep
+
+# Tooling, docs
+coverage
+.byebug_history
+.rubocop*
+.simplecov
+doc
+docs
+
+# Docker files
+Dockerfile*
+docker-compose*
+.dockerignore
+
+# Editor and OS files
+.idea
+.vscode
+*.swp
+.DS_Store
