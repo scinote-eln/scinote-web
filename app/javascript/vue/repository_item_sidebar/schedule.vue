@@ -15,20 +15,16 @@
       <template v-if="!repositoryRow.default_columns.archived">
         <div v-if="futureEvents.length > 0" class="mt-4">
           <h5 class="!text-sm">{{ i18n.t('repositories.equipment_booking.upcoming_events') }}</h5>
-          <div v-for="event in futureEvents" :key="event.id" class="mb-2 flex flex-col">
-            <span class="truncate" :title="event.attributes.name">{{ event.attributes.name }}</span>
-            <span class="grow shrink-0">{{ event.attributes.start_at_formatted }} - {{ event.attributes.end_at_formatted }}</span>
-          </div>
+          <ScheduleEvent v-for="event in futureEvents" :key="event.id" class="mb-2"
+                         :event="event" :canEdit="canEditEvents" @edit="openEditModal" />
           <div v-if="futurePage" class="cursor-pointer text-sn-science-blue" @click="fetchEvents('future', futurePage)">
             {{ i18n.t('repositories.equipment_booking.show_more') }}
           </div>
         </div>
         <div v-if="pastEvents.length > 0" class="mt-4">
           <h5 class="!text-sm">{{ i18n.t('repositories.equipment_booking.past_events') }}</h5>
-          <div v-for="event in pastEvents" :key="event.id" class="mb-2 flex flex-col text-sn-grey-700">
-            <span class="truncate" :title="event.attributes.name">{{ event.attributes.name }}</span>
-            <span class="grow shrink-0">{{ event.attributes.start_at_formatted }} - {{ event.attributes.end_at_formatted }}</span>
-          </div>
+          <ScheduleEvent v-for="event in pastEvents" :key="event.id" class="mb-2" past
+                         :event="event" :canEdit="canEditEvents" @edit="openEditModal" />
           <div v-if="pastPage" class="cursor-pointer text-sn-blue" @click="fetchEvents('past', pastPage)">
             {{ i18n.t('repositories.equipment_booking.show_more') }}
           </div>
@@ -50,6 +46,13 @@
         @close="createEvent = false"
         @event:created="createEvent = false; this.reloadEvents()"
       ></manageEventModal>
+      <manageEventModal
+        v-if="editedEvent"
+        :existedEvent="editedEvent"
+        :repositoryId="repository.id"
+        @close="editedEvent = null"
+        @event:updated="editedEvent = null; reloadEvents()"
+      ></manageEventModal>
     </Teleport>
   </div>
 </template>
@@ -57,6 +60,8 @@
 <script>
 import axios from '../../packs/custom_axios.js';
 import manageEventModal from '../equipment_bookings/manage_modal.vue';
+import ScheduleEvent from './schedule_event.vue';
+import { eventToFormData } from '../equipment_bookings/event_helpers.js';
 
 import {
   equipment_booking_events_repository_repository_row_path
@@ -69,9 +74,13 @@ export default {
     repository: Object
   },
   components: {
-    manageEventModal
+    manageEventModal,
+    ScheduleEvent
   },
   computed: {
+    canEditEvents() {
+      return !!this.repositoryRow.permissions.can_manage_equipment_bookings;
+    },
     equipmentBookingEventsPath() {
       return equipment_booking_events_repository_repository_row_path(
         this.repository.id,
@@ -82,6 +91,7 @@ export default {
   data() {
     return {
       createEvent: false,
+      editedEvent: null,
       futureEvents: [],
       pastEvents: [],
       futurePage: 1,
@@ -93,6 +103,9 @@ export default {
     this.fetchEvents('past', this.pastPage);
   },
   methods: {
+    openEditModal(event) {
+      this.editedEvent = eventToFormData(event);
+    },
     reloadEvents() {
       this.futureEvents = [];
       this.pastEvents = [];
