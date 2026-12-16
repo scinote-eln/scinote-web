@@ -11185,6 +11185,7 @@ ALTER TABLE ONLY public.projects
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261216120000'),
 ('20261216100000'),
 ('20261214100000'),
 ('20261203108014'),
