@@ -27,6 +27,8 @@ class Constants
   CALENDAR_EVENT_INTERVAL_UNITS_STEP = {
     'DAILY' => :days, 'WEEKLY' => :weeks, 'MONTHLY' => :months, 'YEARLY' => :years
   }.freeze
+  # Largest start_date..end_date range calendar events index expands; the margin covers padded month grids
+  CALENDAR_EVENT_MAX_WINDOW = 3.months
   # Max characters for rich text fields (in html format)
   RICH_TEXT_MAX_LENGTH = 1000000
   # Max characters for color field (given in HEX format)

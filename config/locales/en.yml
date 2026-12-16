@@ -1159,6 +1159,16 @@ en:
         title: "Delete event"
         description_html: "Are you sure you want to delete this event?<br><br><b>This action cannot be undone.</b>"
         delete: "Delete"
+      recurring_scope_modal:
+        edit_title: "Edit recurring event"
+        edit_description: "Select which event you want to apply these changes to:"
+        delete_title: "Delete recurring event"
+        delete_description: "Select which event you want to delete:"
+        this_event: "This event"
+        following_events: "This and following events"
+        all_events: "All events"
+        save: "Save changes"
+        delete: "Delete"
       manage_modal:
         create_title: "Create an event"
         update_title: "Update an event"

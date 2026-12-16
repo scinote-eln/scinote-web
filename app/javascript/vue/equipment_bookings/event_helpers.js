@@ -60,10 +60,13 @@ export function eventToFormData(event) {
   const { attributes } = event;
 
   return {
-    id: event.id,
+    id: event.calendar_event_id,
     event_name: attributes.name,
     start_at: rawDateToString(attributes.start_at_string),
     end_at: rawDateToString(attributes.end_at_string),
+    recurring: attributes.recurring,
+    recurring_event_id: attributes.recurring_event_id,
+    occurrence_start_at: attributes.occurrence_start_at,
     event_type: attributes.event_type,
     full_day: attributes.full_day,
     users: attributes.users.map((user) => user.id),

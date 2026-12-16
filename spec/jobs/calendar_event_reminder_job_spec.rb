@@ -115,6 +115,30 @@ describe CalendarEventReminderJob, type: :job do
         .with(hash_including(calendar_event_id: recurring.id)).twice
     end
 
+    it 'does not remind a cancelled occurrence' do
+      recurring.exception_at(recurring.occurrence_key(Time.current + 5.hours)).update!(cancelled: true)
+      described_class.perform_now
+
+      [recurring.id, recurring.exceptions.sole.id].each do |id|
+        expect(EquipmentBookingReminderNotification).not_to have_received(:send_notifications)
+          .with(hash_including(calendar_event_id: id))
+      end
+    end
+
+    it 'reminds an override instead of the replaced occurrence' do
+      override = CalendarEvents::UpdateService.call(
+        event: recurring, subjects: [row], scope: 'this', occurrence_start_at: (Time.current + 5.hours).iso8601,
+        params: ActionController::Parameters.new(start_datetime: (Time.current + 6.hours).iso8601,
+                                                 end_datetime: (Time.current + 7.hours).iso8601).permit!
+      )
+      described_class.perform_now
+
+      expect(EquipmentBookingReminderNotification).not_to have_received(:send_notifications)
+        .with(hash_including(calendar_event_id: recurring.id))
+      expect(EquipmentBookingReminderNotification).to have_received(:send_notifications)
+        .with(hash_including(calendar_event_id: override.id, start_datetime: Time.current + 6.hours)).once
+    end
+
     it 'does not remind after the series has ended' do
       recurring.update!(frequency: 'CUSTOM', interval: 1, interval_unit: 'DAILY', repeat_count: 3)
       described_class.perform_now

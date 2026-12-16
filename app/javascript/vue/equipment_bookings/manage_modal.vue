@@ -100,6 +100,7 @@
               </span>
               <span class="sci-label">{{ i18n.t('equipment_bookings.index.manage_modal.full_day_event') }}</span>
             </div>
+            <template v-if="!event.recurring_event_id">
             <div>
               <span class="sci-label">{{ i18n.t('equipment_bookings.index.manage_modal.frequency') }}</span>
               <SelectDropdown
@@ -186,6 +187,7 @@
                 </div>
               </div>
             </div>
+            </template>
             <div>
               <span class="sci-label">
                 {{ i18n.t('equipment_bookings.index.manage_modal.people') }}
@@ -249,6 +251,14 @@
         </div>
       </div>
     </div>
+    <teleport to="body">
+      <RecurringScopeModal
+        v-if="showRecurringScopeModal"
+        mode="edit"
+        @confirm="onRecurringScopeConfirm"
+        @close="showRecurringScopeModal = false"
+      />
+    </teleport>
   </div>
 </template>
 
@@ -260,6 +270,7 @@ import RepositoryRowSelector from '../shared/repository_row_selector.vue';
 import usersRenderer from '../shared/select_dropdown_renderers/user.vue';
 import DateTimePicker from '../shared/date_time_picker.vue';
 import TinymceEditor from '../shared/tinymce_editor.vue';
+import RecurringScopeModal from './recurring_scope_modal.vue';
 import axios from '../../packs/custom_axios.js';
 import {
   rows_list_team_repositories_path,
@@ -291,6 +302,7 @@ export default {
   data() {
     return {
       creating: false,
+      showRecurringScopeModal: false,
       teamId: null,
       initialRowIds: [],
       eventTypes: [
@@ -423,7 +435,8 @@ export default {
     SelectDropdown,
     DateTimePicker,
     RepositoryRowSelector,
-    TinymceEditor
+    TinymceEditor,
+    RecurringScopeModal
   },
   mixins: [modalMixin],
   methods: {
@@ -509,13 +522,30 @@ export default {
     updateEvent() {
       if (this.creating) return;
 
-      this.creating = true;
+      if (this.event.recurring) {
+        this.showRecurringScopeModal = true;
+        return;
+      }
 
-      const payload = this.preparePayload();
+      this.submitUpdate(this.preparePayload());
+    },
+    onRecurringScopeConfirm(scope) {
+      this.showRecurringScopeModal = false;
+      this.submitUpdate({
+        ...this.preparePayload(),
+        scope,
+        occurrence_start_at: this.event.occurrence_start_at
+      });
+    },
+    submitUpdate(payload) {
+      this.creating = true;
 
       axios.patch(this.calendarEventUrl, payload)
         .then(() => {
           this.$emit('event:updated');
+        })
+        .catch((error) => {
+          HelperModule.flashAlertMsg(error.response?.data?.errors || this.i18n.t('errors.general'), 'danger');
         })
         .finally(() => {
           this.creating = false;
