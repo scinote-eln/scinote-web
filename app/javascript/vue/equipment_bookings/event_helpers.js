@@ -60,7 +60,7 @@ export function eventToFormData(event) {
   const { attributes } = event;
 
   return {
-    id: event.calendar_event_id,
+    id: attributes.calendar_event_id,
     event_name: attributes.name,
     start_at: rawDateToString(attributes.start_at_string),
     end_at: rawDateToString(attributes.end_at_string),
