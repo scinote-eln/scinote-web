@@ -17,6 +17,7 @@
         :permissions="permissions"
         :loadEvents="loadEvents"
         :filters="filters"
+        :initialDate="initialDate"
       ></CalendarView>
     </div>
     <div v-else-if="!loadingRepositories" class="h-[calc(100vh_-_12rem)] flex items-center justify-center flex-col gap-4" >
@@ -43,6 +44,16 @@ import {
 
 export default {
   name: 'EquipmentBookings',
+  props: {
+    initialRepositoryId: {
+      type: Number,
+      default: null
+    },
+    initialDate: {
+      type: String,
+      default: null
+    }
+  },
   data() {
     return {
       loadingRepositories: true,
@@ -118,7 +129,9 @@ export default {
           this.$nextTick(async() => {
             const savedRepositoryState = await this.getUserState('equipment_bookings_selected_repository');
 
-            if (savedRepositoryState && this.repositories.some(repo => repo[0] === savedRepositoryState.repository_id)) {
+            if (this.initialRepositoryId && this.repositories.some(repo => repo[0] === this.initialRepositoryId)) {
+              this.selectedRepository = this.initialRepositoryId;
+            } else if (savedRepositoryState && this.repositories.some(repo => repo[0] === savedRepositoryState.repository_id)) {
               this.selectedRepository = savedRepositoryState.repository_id;
             } else if (this.repositories.length > 0) {
               this.selectedRepository = this.repositories[0][0];

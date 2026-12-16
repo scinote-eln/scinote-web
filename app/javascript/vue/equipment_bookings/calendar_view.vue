@@ -81,6 +81,10 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
       permissions: {
         type: Object,
         required: true
+      },
+      initialDate: {
+        type: String,
+        default: null
       }
     },
     data() {
@@ -173,7 +177,7 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
 
       calendarApp = createCalendar({
         calendars: calendarsVariants,
-        selectedDate: Temporal.now,
+        selectedDate: this.initialSelectedDate(),
         timezone: document.querySelector('body').dataset.userTimezone || 'UTC',
         weekOptions: {
           timeAxisFormatOptions: {
@@ -253,6 +257,15 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
       }
     },
     methods: {
+      initialSelectedDate() {
+        if (!this.initialDate) return Temporal.now;
+
+        try {
+          return Temporal.PlainDate.from(this.initialDate);
+        } catch (e) {
+          return Temporal.now;
+        }
+      },
       recurringIcon() {
         return '<i class="sn-icon sn-icon-refresh sx__event-icon sx__recurring-icon" data-e2e="e2e-IC-equipmentBooking-recurring"></i>';
       },

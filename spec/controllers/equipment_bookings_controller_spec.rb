@@ -26,6 +26,36 @@ describe EquipmentBookingsController, type: :controller do
       expect(assigns(:breadcrumbs_items)).to eq([{ label: I18n.t('breadcrumbs.equipment_bookings'), url: nil }])
     end
 
+    it 'passes the inventory and date from a search link to the page' do
+      get :index, params: { repository_id: repository.id, date: '2026-03-10' }
+
+      expect(assigns(:initial_repository_id)).to eq(repository.id)
+      expect(assigns(:initial_date)).to eq('2026-03-10')
+    end
+
+    it 'ignores a malformed date' do
+      get :index, params: { date: 'not-a-date' }
+
+      expect(response).to have_http_status(:ok)
+      expect(assigns(:initial_date)).to be_nil
+    end
+
+    it 'switches to the workspace given in the link when the user is a member' do
+      other_team = create :team, created_by: user
+
+      get :index, params: { team: other_team.id }
+
+      expect(user.reload.current_team_id).to eq(other_team.id)
+    end
+
+    it 'does not switch to a workspace the user is not a member of' do
+      foreign_team = create :team, created_by: create(:user)
+
+      get :index, params: { team: foreign_team.id }
+
+      expect(user.reload.current_team_id).to eq(team.id)
+    end
+
     context 'when equipment booking is disabled' do
       let(:enabled) { false }
 

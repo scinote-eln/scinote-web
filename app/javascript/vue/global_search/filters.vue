@@ -174,6 +174,7 @@ export default {
         { value: 'ResultsComponent', label: this.i18n.t('search.index.task_results') },
         { value: 'AssetsComponent', label: this.i18n.t('search.index.files') },
         { value: 'RepositoryRowsComponent', label: this.i18n.t('search.index.inventory_items') },
+        { value: 'CalendarEventsComponent', label: this.i18n.t('search.index.events') },
         { value: 'ProtocolsComponent', label: this.i18n.t('search.index.protocol_templates') },
         { value: 'LabelTemplatesComponent', label: this.i18n.t('search.index.label_templates') },
         { value: 'ReportsComponent', label: this.i18n.t('search.index.reports') }

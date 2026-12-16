@@ -54,6 +54,12 @@ class SearchController < ApplicationController
           @model = RepositoryRow
           search_by_name
           @records = @records.preload(:created_by, repository: :team)
+        when 'calendar_events'
+          return render json: { data: [], meta: { disabled: true, total: 0 } } unless Repository.equipment_booking_enabled?
+
+          @model = CalendarEvent
+          search_by_name
+          @records = @records.preload(:team, calendar_event_subjects: { subject: { repository: :team } })
         when 'assets'
           @model = Asset
           search_by_name
@@ -88,6 +94,7 @@ class SearchController < ApplicationController
               else
                 Constants::QUICK_SEARCH_SEARCHABLE_OBJECTS.filter_map do |object|
                   next if object == 'label_template' && !LabelTemplate.enabled?
+                  next if object == 'calendar_event' && !Repository.equipment_booking_enabled?
 
                   object_quick_search(object)
                 end.flatten.sort_by(&:updated_at).reverse.take(Constants::QUICK_SEARCH_LIMIT)
@@ -103,12 +110,14 @@ class SearchController < ApplicationController
     search_object_classes = ["#{class_name.pluralize}.name"]
     search_object_classes << search_model::PREFIXED_ID_SQL if search_model.respond_to?(:code)
 
-    search_model.search_by_search_fields_with_boolean(current_user,
-                                                      current_team,
-                                                      params[:query],
-                                                      search_object_classes,
-                                                      limit: Constants::QUICK_SEARCH_LIMIT)
-                .order(updated_at: :desc)
+    records = search_model.search_by_search_fields_with_boolean(current_user,
+                                                                current_team,
+                                                                params[:query],
+                                                                search_object_classes,
+                                                                limit: Constants::QUICK_SEARCH_LIMIT)
+                          .order(updated_at: :desc)
+    records = records.preload(calendar_event_subjects: { subject: { repository: :team } }) if search_model == CalendarEvent
+    records
   end
 
   def load_vars
@@ -194,6 +203,8 @@ class SearchController < ApplicationController
   end
 
   def filter_by_users!
+    return filter_calendar_events_by_users! if @model == CalendarEvent
+
     @records = @records.joins("INNER JOIN activities ON #{@model.model_name.collection}.id = activities.subject_id
                                AND activities.subject_type= '#{@model.name}'")
 
@@ -203,6 +214,12 @@ class SearchController < ApplicationController
                else
                  @records.where('activities.owner_id': user_ids)
                end
+  end
+
+  def filter_calendar_events_by_users!
+    user_ids = @filters[:users]
+    @records = @records.where(created_by_id: user_ids)
+                       .or(@records.where(id: CalendarEventParticipant.where(user_id: user_ids).select(:calendar_event_id)))
   end
 
   def filter_by_tags!

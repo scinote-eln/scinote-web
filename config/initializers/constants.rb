@@ -514,7 +514,7 @@ class Constants
   # quick search
   QUICK_SEARCH_LIMIT = 5
   QUICK_SEARCH_SEARCHABLE_OBJECTS = %w(project experiment my_module protocol repository_row
-                                       report project_folder result label_template).freeze
+                                       report project_folder result label_template calendar_event).freeze
 
   # my module report limits
   MY_MODULE_REPORT_HEADER_MAX_LENGTH = 140
