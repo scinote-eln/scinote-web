@@ -57,6 +57,11 @@ describe ProjectFoldersController, type: :controller do
         expect { action }.to(change { Activity.where(type_of: :move_project).count }.by(1)
                                .and(change { Activity.where(type_of: :move_project_folder).count }.by(1)))
       end
+
+      it 'logs the move_project activity with the moved project' do
+        action
+        expect(Activity.where(type_of: :move_project).last.project).to eq project_1
+      end
     end
   end
 

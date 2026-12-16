@@ -30,6 +30,7 @@ describe MyModuleRepositorySnapshotsController, type: :controller do
                                                               .and(change { Activity.where(type_of: :repository_snapshot_created).count }.by(1))
       expect(response).to have_http_status(:ok)
       expect(my_module.repository_snapshots.order(:id).last.status).to eq 'provisioning'
+      expect(Activity.where(type_of: :repository_snapshot_created).last.project).to eq project
     end
 
     it 'is forbidden for a viewer' do
@@ -75,6 +76,7 @@ describe MyModuleRepositorySnapshotsController, type: :controller do
       end.to change { RepositorySnapshot.count }.by(-1)
                                                 .and(change { Activity.where(type_of: :repository_snapshot_deleted).count }.by(1))
       expect(response).to have_http_status(:ok)
+      expect(Activity.where(type_of: :repository_snapshot_deleted).last.project).to eq project
     end
 
     it 'includes the inventory in the activity when the original inventory exists' do
@@ -93,6 +95,7 @@ describe MyModuleRepositorySnapshotsController, type: :controller do
                                                   .and(change { Activity.where(type_of: :repository_snapshot_deleted_without_parent).count }.by(1))
         expect(Activity.where(type_of: :repository_snapshot_deleted)).to be_empty
         expect(response).to have_http_status(:ok)
+        expect(Activity.where(type_of: :repository_snapshot_deleted_without_parent).last.project).to eq project
       end
 
       it 'does not include an inventory in the activity message items' do
@@ -174,6 +177,7 @@ describe MyModuleRepositorySnapshotsController, type: :controller do
                                           format: :json
       end.to change { Activity.where(type_of: :export_inventory_snapshot_items_assigned_to_task).count }.by(1)
       expect(response).to have_http_status(:ok)
+      expect(Activity.where(type_of: :export_inventory_snapshot_items_assigned_to_task).last.project).to eq project
     end
 
     it 'returns 422 without header ids' do

@@ -371,6 +371,7 @@ describe MyModuleRepositoriesController, type: :controller do
           post :export_repository, params: base.merge(header_ids: [-3]), format: :json
         end.to change { Activity.where(type_of: :export_inventory_items_assigned_to_task).count }.by(1)
         expect(response).to have_http_status(:ok)
+        expect(Activity.where(type_of: :export_inventory_items_assigned_to_task).last.project).to eq project
       end
 
       it 'returns 422 without header ids' do

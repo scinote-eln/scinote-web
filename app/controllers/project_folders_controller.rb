@@ -185,6 +185,11 @@ class ProjectFoldersController < ApplicationController
 
   def log_activity(type_of, subject, items = {})
     Activities::CreateActivityService
-      .call(activity_type: type_of, owner: current_user, team: subject.team, subject: subject, message_items: items)
+      .call(activity_type: type_of,
+            owner: current_user,
+            team: subject.team,
+            subject: subject,
+            project: (subject if subject.is_a?(Project)),
+            message_items: items)
   end
 end
