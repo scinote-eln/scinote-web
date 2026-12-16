@@ -258,6 +258,12 @@
         @confirm="onRecurringScopeConfirm"
         @close="showRecurringScopeModal = false"
       />
+      <OverlapWarningModal
+        v-if="showOverlapModal"
+        :items="overlapItems"
+        @confirm="onOverlapConfirm"
+        @close="onOverlapClose"
+      />
     </teleport>
   </div>
 </template>
@@ -271,12 +277,15 @@ import usersRenderer from '../shared/select_dropdown_renderers/user.vue';
 import DateTimePicker from '../shared/date_time_picker.vue';
 import TinymceEditor from '../shared/tinymce_editor.vue';
 import RecurringScopeModal from './recurring_scope_modal.vue';
+import OverlapWarningModal from './overlap_warning_modal.vue';
 import axios from '../../packs/custom_axios.js';
 import {
   rows_list_team_repositories_path,
   assigned_users_equipment_bookings_path,
   calendar_events_path,
-  calendar_event_path
+  calendar_event_path,
+  check_create_overlaps_calendar_events_path,
+  check_update_overlaps_calendar_event_path
 } from '../../routes.js';
 
 export default {
@@ -303,6 +312,9 @@ export default {
     return {
       creating: false,
       showRecurringScopeModal: false,
+      showOverlapModal: false,
+      overlapItems: [],
+      pendingSubmit: null,
       teamId: null,
       initialRowIds: [],
       eventTypes: [
@@ -436,7 +448,8 @@ export default {
     DateTimePicker,
     RepositoryRowSelector,
     TinymceEditor,
-    RecurringScopeModal
+    RecurringScopeModal,
+    OverlapWarningModal
   },
   mixins: [modalMixin],
   methods: {
@@ -527,15 +540,62 @@ export default {
         return;
       }
 
-      this.submitUpdate(this.preparePayload());
+      this.checkUpdateOverlaps(this.preparePayload());
     },
     onRecurringScopeConfirm(scope) {
       this.showRecurringScopeModal = false;
-      this.submitUpdate({
+      this.checkUpdateOverlaps({
         ...this.preparePayload(),
         scope,
         occurrence_start_at: this.event.occurrence_start_at
       });
+    },
+    checkUpdateOverlaps(payload) {
+      this.checkOverlaps(
+        check_update_overlaps_calendar_event_path(this.event.id),
+        payload,
+        () => this.submitUpdate(payload)
+      );
+    },
+    checkOverlaps(url, payload, submit) {
+      if (this.creating) return;
+
+      this.creating = true;
+
+      axios.post(url, payload)
+        .then((response) => {
+          const items = response.data.data || [];
+
+          if (items.length === 0) {
+            submit();
+            return;
+          }
+
+          this.overlapItems = items;
+          this.pendingSubmit = submit;
+          this.showOverlapModal = true;
+        })
+        .catch((error) => {
+          this.creating = false;
+          this.flashError(error);
+        });
+    },
+    onOverlapConfirm() {
+      const submit = this.pendingSubmit;
+
+      this.showOverlapModal = false;
+      this.pendingSubmit = null;
+      submit();
+    },
+    onOverlapClose() {
+      if (!this.showOverlapModal) return;
+
+      this.showOverlapModal = false;
+      this.pendingSubmit = null;
+      this.creating = false;
+    },
+    flashError(error) {
+      HelperModule.flashAlertMsg(error.response?.data?.errors || this.i18n.t('errors.general'), 'danger');
     },
     submitUpdate(payload) {
       this.creating = true;
@@ -545,22 +605,26 @@ export default {
           this.$emit('event:updated');
         })
         .catch((error) => {
-          HelperModule.flashAlertMsg(error.response?.data?.errors || this.i18n.t('errors.general'), 'danger');
+          this.flashError(error);
         })
         .finally(() => {
           this.creating = false;
         });
     },
     createEvent() {
-      if (this.creating) return;
-
-      this.creating = true;
-
       const payload = this.preparePayload();
+
+      this.checkOverlaps(check_create_overlaps_calendar_events_path(), payload, () => this.submitCreate(payload));
+    },
+    submitCreate(payload) {
+      this.creating = true;
 
       axios.post(this.calendarEventsUrl, payload)
         .then(() => {
           this.$emit('event:created');
+        })
+        .catch((error) => {
+          this.flashError(error);
         })
         .finally(() => {
           this.creating = false;

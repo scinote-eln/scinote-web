@@ -306,6 +306,34 @@ describe CalendarEvent, type: :model do
       end
     end
 
+    describe '#occurrence_ranges_between' do
+      let(:frequency) { 'DAILY' }
+
+      it 'returns start and end times of occurrences intersecting the window' do
+        result = event.occurrence_ranges_between(start + 30.minutes, start + 1.day + 30.minutes)
+
+        expect(result).to eq [[start, start + 1.hour], [start + 1.day, start + 1.day + 1.hour]]
+      end
+
+      it 'drops an occurrence that ends exactly at the window start' do
+        expect(event.occurrence_ranges_between(start + 1.hour, start + 2.hours)).to be_empty
+      end
+
+      context 'with a full-day event' do
+        let(:event) do
+          build :calendar_event, start_datetime: nil, end_datetime: nil, start_date: Date.new(2030, 1, 31),
+                                 end_date: Date.new(2030, 2, 1)
+        end
+
+        it 'spans whole days in the current time zone' do
+          Time.use_zone('Europe/Ljubljana') do
+            expect(event.occurrence_ranges_between(Time.zone.local(2030, 1, 1), Time.zone.local(2030, 3, 1)))
+              .to eq [[Time.zone.local(2030, 1, 31), Time.zone.local(2030, 2, 2)]]
+          end
+        end
+      end
+    end
+
     describe '.datetime_filter' do
       let!(:recurring) do
         create :calendar_event, start_datetime: start, end_datetime: start + 1.hour, frequency: 'DAILY'

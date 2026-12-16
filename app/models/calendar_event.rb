@@ -9,6 +9,8 @@ class CalendarEvent < ApplicationRecord
 
   # Start of the single occurrence this instance stands for when a series is expanded for the calendar
   attr_accessor :occurrence_start
+  # Starts of the occurrences an unsaved series skips, as persisted exceptions do for a saved one
+  attr_accessor :excluded_occurrence_starts
 
   belongs_to :team
   belongs_to :created_by, class_name: 'User'
@@ -135,9 +137,9 @@ class CalendarEvent < ApplicationRecord
     exception
   end
 
-  def locate_occurrence!(occurrence_start_at)
+  def locate_occurrence!(occurrence_start_at, lock: true)
     series = recurring_event || self
-    series.lock!
+    series.lock! if lock
 
     return [series, series.occurrence_key(original_start_at)] if recurring_event_id?
 
@@ -245,13 +247,32 @@ class CalendarEvent < ApplicationRecord
       index += 1
     end
 
-    return result if include_excluded || new_record?
+    return result if include_excluded
 
-    excluded_starts = exceptions.loaded? ? exceptions.map(&:original_start_at) : exceptions.pluck(:original_start_at)
+    excluded_starts = if new_record?
+                        Array(excluded_occurrence_starts)
+                      elsif exceptions.loaded?
+                        exceptions.map(&:original_start_at)
+                      else
+                        exceptions.pluck(:original_start_at)
+                      end
     excluded_keys = excluded_starts.compact.to_set { |start| occurrence_key(start) }
     result.reject { |occurrence| excluded_keys.include?(occurrence_key(occurrence)) }
   rescue ArgumentError, TypeError, NoMethodError, KeyError, RangeError
     []
+  end
+
+  # [start, end) time pairs of the occurrences that end after window_start and start before window_end.
+  # Full-day occurrences span whole days in the current time zone, so they overlap anything on those days.
+  def occurrence_ranges_between(window_start, window_end)
+    occurrences_between(window_start - duration, window_end).filter_map do |occurrence|
+      range = if full_day?
+                [occurrence.in_time_zone, (occurrence + duration + 1.day).in_time_zone]
+              else
+                [occurrence, occurrence + duration]
+              end
+      range if range.last > window_start && range.first < window_end
+    end
   end
 
   private

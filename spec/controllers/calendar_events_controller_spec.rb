@@ -601,6 +601,124 @@ describe CalendarEventsController, type: :controller do
     end
   end
 
+  describe 'overlap checks' do
+    include ActiveSupport::Testing::TimeHelpers
+
+    let(:start) { Time.utc(2030, 1, 7, 10, 0) }
+    let(:free_row) { create :repository_row, repository: repository }
+    let(:booked_row) { create :repository_row, repository: repository }
+    let!(:booking) do
+      create :calendar_event, created_by: user, team: team, subject: booked_row, name: 'Booked',
+                              start_datetime: start, end_datetime: start + 1.hour
+    end
+    let(:event_params) do
+      { name: 'New', subject_ids: [booked_row.id, free_row.id], subject_type: 'RepositoryRow',
+        event_type: event_type, event_sub_type: 'usage',
+        start_datetime: (start + 30.minutes).iso8601, end_datetime: (start + 90.minutes).iso8601 }
+    end
+
+    around { |example| travel_to(Time.utc(2030, 1, 1, 8, 0)) { example.run } }
+
+    describe 'POST check_create_overlaps' do
+      it 'returns only the items booked at the same time' do
+        expect { post :check_create_overlaps, params: event_params, format: :json }
+          .not_to change(CalendarEvent, :count)
+
+        expect(response).to have_http_status(:success)
+        expect(response.parsed_body['data'])
+          .to eq [{ 'id' => booked_row.id, 'name' => booked_row.name, 'code' => booked_row.code }]
+      end
+
+      it 'returns no items for a back-to-back event' do
+        post :check_create_overlaps, params: event_params.merge(start_datetime: (start + 1.hour).iso8601,
+                                                                end_datetime: (start + 2.hours).iso8601),
+                                     format: :json
+
+        expect(response.parsed_body['data']).to be_empty
+      end
+
+      it 'returns unprocessable entity for an invalid event' do
+        post :check_create_overlaps, params: event_params.merge(frequency: 'YEARLY'), format: :json
+
+        expect(response).to have_http_status(:unprocessable_entity)
+      end
+
+      context 'when an item is in an inaccessible inventory' do
+        let(:other_user) { create :user }
+        let(:other_team) { create :team, created_by: other_user }
+        let(:other_repository) { create :repository, team: other_team, created_by: other_user }
+        let(:other_row) { create :repository_row, repository: other_repository, created_by: other_user }
+
+        it 'returns forbidden' do
+          post :check_create_overlaps, params: event_params.merge(subject_ids: [other_row.id]), format: :json
+
+          expect(response).to have_http_status(:forbidden)
+        end
+      end
+    end
+
+    describe 'POST check_update_overlaps' do
+      let!(:series) do
+        create :calendar_event, created_by: user, team: team, subject: free_row, name: 'Weekly',
+                                frequency: 'WEEKLY', start_datetime: start - 2.days, end_datetime: start - 2.days + 1.hour
+      end
+      let(:occurrence) { start - 2.days + 1.week }
+      let(:moved_start) { start + 1.week }
+      let(:update_params) do
+        event_params.merge(id: series.id, subject_ids: [free_row.id, booked_row.id], name: 'Moved',
+                           start_datetime: moved_start.iso8601, end_datetime: (moved_start + 1.hour).iso8601,
+                           occurrence_start_at: occurrence.iso8601)
+      end
+
+      def snapshot
+        CalendarEvent.order(:id).map { |event| event.attributes.except('updated_at') }
+      end
+
+      it 'does not report the event against its own series' do
+        post :check_update_overlaps, params: update_params.merge(subject_ids: [free_row.id], scope: 'all',
+                                                                 start_datetime: (start - 2.days).iso8601,
+                                                                 end_datetime: (start - 2.days + 1.hour).iso8601),
+                                     format: :json
+
+        expect(response).to have_http_status(:success)
+        expect(response.parsed_body['data']).to be_empty
+      end
+
+      it 'checks only the edited occurrence with scope this' do
+        post :check_update_overlaps, params: update_params.merge(scope: 'this'), format: :json
+
+        expect(response.parsed_body['data']).to be_empty
+      end
+
+      it 'checks the whole series with scope all' do
+        post :check_update_overlaps, params: update_params.merge(scope: 'all'), format: :json
+
+        expect(response.parsed_body['data'].pluck('id')).to eq [booked_row.id]
+      end
+
+      %w(this following all).each do |scope|
+        it "leaves the database unchanged with scope #{scope}" do
+          before = snapshot
+          subject_rows = CalendarEventSubject.order(:id).pluck(:calendar_event_id, :subject_id)
+
+          post :check_update_overlaps, params: update_params.merge(scope: scope), format: :json
+
+          expect(response).to have_http_status(:success)
+          expect(snapshot).to eq before
+          expect(CalendarEventSubject.order(:id).pluck(:calendar_event_id, :subject_id)).to eq subject_rows
+        end
+      end
+
+      it 'returns unprocessable entity for an invalid occurrence' do
+        post :check_update_overlaps, params: update_params.merge(scope: 'this',
+                                                                 occurrence_start_at: (occurrence + 1.minute).iso8601),
+                                     format: :json
+
+        expect(response).to have_http_status(:unprocessable_entity)
+      end
+    end
+  end
+
   describe 'DELETE destroy' do
     let(:params) { { id: calendar_events.first.id } }
     let(:action) { delete :destroy, params: params }
