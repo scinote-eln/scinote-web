@@ -37,7 +37,7 @@
       :auto-apply="!range && mode !== 'datetime'"
       :markers="markers"
       :range="range"
-      week-start="0"
+      :week-start="weekStart"
       :placeholder="placeholder" >
         <template #arrow-right>
             <img class="slot-icon" src="/images/calendar/navigate_next.svg"/>
@@ -93,7 +93,8 @@ export default {
     noIcons: { type: Boolean, default: false },
     noBorder: { type: Boolean, default: false },
     range: { type: Boolean, default: false },
-    error: { type: Boolean, default: false }
+    error: { type: Boolean, default: false },
+    weekStart: { type: Number, default: 0 }
   },
   data() {
     return {
