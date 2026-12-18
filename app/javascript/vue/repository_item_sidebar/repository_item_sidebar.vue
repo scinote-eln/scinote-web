@@ -368,7 +368,11 @@ export default {
       if (!value) return;
 
       this.$nextTick(() => {
-        const { wrapper } = this.$refs;
+        const { wrapper, newItem } = this.$refs;
+        if (newItem) {
+          newItem.focusName();
+          return;
+        }
         if (wrapper && !wrapper.contains(document.activeElement)) {
           wrapper.focus({ preventScroll: true });
         }
