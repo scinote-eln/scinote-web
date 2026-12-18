@@ -5,12 +5,12 @@ class CalendarEventsController < ApplicationController
 
   before_action :check_calendar_events_enabled
   before_action :load_parent, only: :index
-  before_action :load_subjects, only: %i(create update)
-  before_action :load_calendar_event, except: %i(index create)
+  before_action :load_subjects, only: %i(create update check_create_overlaps check_update_overlaps)
+  before_action :load_calendar_event, except: %i(index create check_create_overlaps)
   before_action :check_read_permission, only: :show
-  before_action :check_manage_permission, except: %i(index show create)
-  before_action :check_series_manage_permission, only: %i(update destroy)
-  before_action :check_subject_permission, only: %i(create update)
+  before_action :check_manage_permission, except: %i(index show create check_create_overlaps)
+  before_action :check_series_manage_permission, only: %i(update destroy check_update_overlaps)
+  before_action :check_subject_permission, only: %i(create update check_create_overlaps check_update_overlaps)
 
   def index
     return render json: { errors: I18n.t('general.error') }, status: :bad_request unless calendar_window
@@ -116,6 +116,42 @@ class CalendarEventsController < ApplicationController
       render json: { errors: e.message }, status: :unprocessable_entity
       raise ActiveRecord::Rollback
     end
+  end
+
+  def check_create_overlaps
+    event = CalendarEvent.new(calendar_event_params.merge(team: current_team, created_by: current_user))
+    @subjects.each { |subject| event.calendar_event_subjects.build(subject: subject) }
+    unless event.valid?
+      return render json: { errors: event.errors.full_messages.to_sentence }, status: :unprocessable_entity
+    end
+
+    subjects = CalendarEvents::FindOverlappingSubjectsService.call(event: event, subjects: @subjects)
+
+    render json: { data: subjects.map { |subject| { id: subject.id, name: subject.name, code: subject.code } } }
+  end
+
+  def check_update_overlaps
+    event = CalendarEvents::UpdateService.new(
+      event: @calendar_event,
+      params: calendar_event_params,
+      subjects: @subjects,
+      scope: params[:scope],
+      occurrence_start_at: params[:occurrence_start_at]
+    ).preview
+    unless event.valid?
+      return render json: { errors: event.errors.full_messages.to_sentence }, status: :unprocessable_entity
+    end
+
+    subjects = CalendarEvents::FindOverlappingSubjectsService.call(
+      event: event,
+      subjects: @subjects,
+      exclude_series_id: @calendar_event.recurring_event_id || @calendar_event.id
+    )
+
+    render json: { data: subjects.map { |subject| { id: subject.id, name: subject.name, code: subject.code } } }
+  rescue ActiveRecord::RecordInvalid, ArgumentError => e
+    Rails.logger.error e.message
+    render json: { errors: e.message }, status: :unprocessable_entity
   end
 
   private
