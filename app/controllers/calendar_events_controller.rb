@@ -59,7 +59,7 @@ class CalendarEventsController < ApplicationController
       @calendar_event = CalendarEvent.new(calendar_event_params.merge(team: current_team, created_by: current_user))
       @subjects.each { |subject| @calendar_event.calendar_event_subjects.build(subject: subject) }
       @calendar_event.save!
-      log_activity(@calendar_event, :calendar_event_created)
+      log_activity(@calendar_event, @calendar_event.recurring? ? :create_recurring_booking_event : :calendar_event_created)
       calendar_event_params[:user_ids]&.each do |user_id|
         log_activity(@calendar_event, :calendar_event_participant_created, { user_target: user_id })
       end
@@ -79,6 +79,7 @@ class CalendarEventsController < ApplicationController
     new_ids = participant_ids - current_participant_ids
     old_description = @calendar_event.description
     old_subject_ids = @calendar_event.calendar_event_subjects.map(&:subject_id).sort
+    scope = recurring_scope
 
     ActiveRecord::Base.transaction do
       @calendar_event = CalendarEvents::UpdateService.call(
@@ -92,9 +93,13 @@ class CalendarEventsController < ApplicationController
 
       calendar_event_annotation_notification(old_description) if @calendar_event.description != old_description
 
-      log_activity(@calendar_event, :calendar_event_updated) if @calendar_event.saved_changes? || subjects_changed
-      new_ids.each { |user_id| log_activity(@calendar_event, :calendar_event_participant_created, { user_target: user_id }) }
-      removed_ids.each { |user_id| log_activity(@calendar_event, :calendar_event_participant_deleted, { user_target: user_id }) }
+      updated_type = CalendarEvent.scoped_activity_type(:update, scope, :calendar_event_updated)
+      added_type = CalendarEvent.scoped_activity_type(:add_user, scope, :calendar_event_participant_created)
+      removed_type = CalendarEvent.scoped_activity_type(:remove_user, scope, :calendar_event_participant_deleted)
+
+      log_activity(@calendar_event, updated_type) if @calendar_event.saved_changes? || subjects_changed
+      new_ids.each { |user_id| log_activity(@calendar_event, added_type, { user_target: user_id }) }
+      removed_ids.each { |user_id| log_activity(@calendar_event, removed_type, { user_target: user_id }) }
     end
 
     render json: @calendar_event, serializer: CalendarEventSerializer, user: current_user
@@ -105,7 +110,8 @@ class CalendarEventsController < ApplicationController
 
   def destroy
     ActiveRecord::Base.transaction do
-      log_activity(@calendar_event, :calendar_event_deleted, { participant_user_ids: @calendar_event.user_ids.join(',') })
+      deleted_type = CalendarEvent.scoped_activity_type(:delete, recurring_scope, :calendar_event_deleted)
+      log_activity(@calendar_event, deleted_type, { participant_user_ids: @calendar_event.user_ids.join(',') })
 
       if params[:scope].blank? || !@calendar_event.part_of_series?
         @calendar_event.destroy!
@@ -275,6 +281,10 @@ class CalendarEventsController < ApplicationController
     @calendar_window = valid ? [window_start, window_end] : nil
   rescue ArgumentError
     @calendar_window = nil
+  end
+
+  def recurring_scope
+    params[:scope] if params[:scope].present? && @calendar_event.part_of_series?
   end
 
   def log_activity(calendar_event, type_of, message_items = {})
