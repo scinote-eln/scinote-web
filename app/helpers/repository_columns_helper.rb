@@ -19,6 +19,8 @@ module RepositoryColumnsHelper
     columns_state = table_state&.value&.dig('columnsState')
     return columns if columns_state.blank?
 
+    columns_state = columns_state.partition { |state| state['pinned'] == 'left' }.flatten
+
     ordered_columns = columns_state.filter_map do |column_state|
       col_id = column_state['colId']
       if col_id == 'stock'
