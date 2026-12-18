@@ -50,6 +50,16 @@ describe RepositoryColumnsHelper, type: :helper do
       expect(helper.repository_columns_ordered_by_state(repository)).to eq [columns[2], columns[0], columns[1]]
     end
 
+    it 'puts pinned columns first, as the table renders them' do
+      save_state('active', [
+                   { 'colId' => "col_#{columns[0].id}", 'pinned' => nil },
+                   { 'colId' => "col_#{columns[1].id}", 'pinned' => 'left' },
+                   { 'colId' => "col_#{columns[2].id}", 'pinned' => 'left' }
+                 ])
+
+      expect(helper.repository_columns_ordered_by_state(repository)).to eq [columns[1], columns[2], columns[0]]
+    end
+
     it 'keeps columns missing from the saved state at the end' do
       save_state('active', [{ 'colId' => "col_#{columns[1].id}" }])
 
