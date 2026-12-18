@@ -37,9 +37,9 @@
   import { ScheduleXCalendar } from '@schedule-x/vue'
   import { h } from 'vue'
   import { createEventModalPlugin } from '@schedule-x/event-modal'
-  import ManageModal from './manage_modal.vue';
+  import ManageModal from './modals/manage_modal.vue';
   import ConfirmationModal from '../shared/confirmation_modal.vue';
-  import RecurringScopeModal from './recurring_scope_modal.vue';
+  import RecurringScopeModal from './modals/recurring_scope_modal.vue';
   import {
     createCalendar,
     createViewDay,
@@ -81,17 +81,23 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
       permissions: {
         type: Object,
         required: true
+      },
+      focusEvent: {
+        type: Object,
+        default: null
       }
     },
     data() {
       return {
         selectedEvent: null,
         recurringEventToDelete: null,
+        pendingFocusEventId: null,
         eventsServicePlugin: null,
         eventModalPlugin: null,
         createCurrentTimePlugin: null,
         scrollControllerPlugin: null,
-        calendarControlsPlugin: null
+        calendarControlsPlugin: null,
+        fetchRequestId: 0
       };
     },
     computed: {
@@ -242,6 +248,13 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
       loadEvents() {
         this.fetchEvents();
       },
+      focusEvent() {
+        if (!this.focusEvent) return;
+
+        this.pendingFocusEventId = this.focusEvent.id;
+        this.calendarControlsPlugin.setDate(this.eventStartDate(this.focusEvent));
+        this.fetchEvents();
+      },
       repositoryId() {
         this.fetchEvents();
       },
@@ -318,6 +331,31 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
           });
       },
 
+      eventStartDate(event) {
+        if (event.attributes.full_day) return Temporal.PlainDate.from(event.attributes.start_at_string);
+
+        const timezone = document.querySelector('body').dataset.userTimezone || 'UTC';
+        return Temporal.Instant.from(event.attributes.start_at_string).toZonedDateTimeISO(timezone).toPlainDate();
+      },
+      openPendingFocusEvent(events) {
+        const eventId = this.pendingFocusEventId;
+        if (!eventId || !events.some((event) => event.id === eventId)) return;
+
+        this.pendingFocusEventId = null;
+
+        this.$nextTick(() => {
+          const calendarEvent = this.eventsServicePlugin.$app?.calendarEvents.list.value
+            .find((event) => event.id === eventId);
+          if (!calendarEvent) return;
+
+          const element = this.$el.querySelector(`[data-event-id="${CSS.escape(String(eventId))}"]`);
+          // The month grid can hide the event behind "+N more"; anchor the fly-out to the calendar instead
+          const rect = (element ?? this.$el).getBoundingClientRect();
+
+          this.eventModalPlugin.calendarEventElement.value = element;
+          this.eventModalPlugin.setCalendarEvent(calendarEvent, rect);
+        });
+      },
       fetchEvents() {
         if (!this.repositoryId) return;
 
@@ -329,8 +367,13 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
           end_date: this.endDate,
           event_type: 'equipment_booking'
         };
+        // Several fetches can be in flight (e.g. navigating to a searched event); only the latest may apply
+        this.fetchRequestId += 1;
+        const requestId = this.fetchRequestId;
         axios.get(this.eventsUrl, { params })
           .then(response => {
+            if (requestId !== this.fetchRequestId) return;
+
             let events = response.data.data.map((event) => {
               let start, end, labelMonthGrid, labelTimeGrid;
 
@@ -378,8 +421,11 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
               };
             });
             this.eventsServicePlugin.set(events);
+            this.openPendingFocusEvent(events);
           })
           .catch(error => {
+            if (requestId !== this.fetchRequestId) return;
+
             console.error('Error fetching events:', error);
           });
       }

@@ -8,7 +8,7 @@
 
 <script>
 
-import ManageModal from '../equipment_bookings/manage_modal.vue';
+import ManageModal from './modals/manage_modal.vue';
 
 export default {
   name: 'EventCreateRepositoryRow',

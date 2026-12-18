@@ -65,7 +65,7 @@
 </template>
 
 <script>
-import modalMixin from '../shared/modal_mixin';
+import modalMixin from '../../shared/modal_mixin';
 
 export default {
   name: 'RecurringScopeModal',

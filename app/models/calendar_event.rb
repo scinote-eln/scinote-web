@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class CalendarEvent < ApplicationRecord
+  include SearchableModel
+
   DATE_ATTRIBUTES = %w(start_datetime end_datetime start_date end_date).freeze
   RULE_ATTRIBUTES = %w(frequency interval interval_unit repeat_count repeat_until).freeze
   # Columns that belong to one record and are never copied to an exception or a split-off series
@@ -262,17 +264,25 @@ class CalendarEvent < ApplicationRecord
     []
   end
 
-  # [start, end) time pairs of the occurrences that end after window_start and start before window_end.
+  # [occurrence, start time, end time] of the occurrences that end after window_start and start before window_end.
   # Full-day occurrences span whole days in the current time zone, so they overlap anything on those days.
-  def occurrence_ranges_between(window_start, window_end)
+  def occurrences_overlapping(window_start, window_end)
     occurrences_between(window_start - duration, window_end).filter_map do |occurrence|
-      range = if full_day?
-                [occurrence.in_time_zone, (occurrence + duration + 1.day).in_time_zone]
-              else
-                [occurrence, occurrence + duration]
-              end
-      range if range.last > window_start && range.first < window_end
+      start_at, end_at = if full_day?
+                           [occurrence.in_time_zone, (occurrence + duration + 1.day).in_time_zone]
+                         else
+                           [occurrence, occurrence + duration]
+                         end
+      [occurrence, start_at, end_at] if end_at > window_start && start_at < window_end
     end
+  end
+
+  def occurrence_ranges_between(window_start, window_end)
+    occurrences_overlapping(window_start, window_end).map { |_occurrence, start_at, end_at| [start_at, end_at] }
+  end
+
+  def as_occurrence(start)
+    clone.tap { |copy| copy.occurrence_start = start }
   end
 
   private

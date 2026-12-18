@@ -6,9 +6,9 @@ class CalendarEventsController < ApplicationController
   before_action :check_calendar_events_enabled
   before_action :load_parent, only: :index
   before_action :load_subjects, only: %i(create update check_create_overlaps check_update_overlaps)
-  before_action :load_calendar_event, except: %i(index create check_create_overlaps)
+  before_action :load_calendar_event, except: %i(index create check_create_overlaps search)
   before_action :check_read_permission, only: :show
-  before_action :check_manage_permission, except: %i(index show create check_create_overlaps)
+  before_action :check_manage_permission, except: %i(index show create check_create_overlaps search)
   before_action :check_series_manage_permission, only: %i(update destroy check_update_overlaps)
   before_action :check_subject_permission, only: %i(create update check_create_overlaps check_update_overlaps)
 
@@ -24,13 +24,25 @@ class CalendarEventsController < ApplicationController
 
         render json: (
           @calendar_events.includes(:created_by, :users, :exceptions, calendar_event_subjects: :subject).flat_map do |event|
-            event.occurrences_between(window_start - event.duration, window_end).map do |start|
-              event.clone.tap { |occurrence| occurrence.occurrence_start = start }
-            end
+            event.occurrences_between(window_start - event.duration, window_end).map { |start| event.as_occurrence(start) }
           end
         ), each_serializer: CalendarEventSerializer
       end
     end
+  end
+
+  def search
+    service = CalendarEvents::SearchService.new(
+      user: current_user,
+      team: current_team,
+      query: params[:query],
+      cursor: params[:cursor]
+    )
+    calendar_events = service.call
+
+    render json: calendar_events,
+           each_serializer: CalendarEventSerializer,
+           meta: { next_cursor: service.next_cursor }
   end
 
   def show

@@ -1146,6 +1146,7 @@ en:
       items_count: "%{count} items"
       sidebar:
         new_event: "New event"
+        search: "Search"
         filter_items: "Filter items"
         all_items_selected: "All items selected"
         filter_people: "Filter people"
@@ -1159,6 +1160,11 @@ en:
         title: "Delete event"
         description_html: "Are you sure you want to delete this event?<br><br><b>This action cannot be undone.</b>"
         delete: "Delete"
+      search_modal:
+        title: "Search for event"
+        placeholder: "Search for events"
+        no_results: "No events found"
+        close: "Close"
       overlap_warning_modal:
         title: "An event already exists"
         description: "The following items are already booked at the same time as the event you’re trying to create:"
