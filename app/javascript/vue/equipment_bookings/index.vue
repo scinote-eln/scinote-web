@@ -10,6 +10,7 @@
         @update:filters="filters = $event"
         @update:repository="selectedRepository = $event"
         @event:created="loadEvents += 1"
+        @event:navigate="navigateToEvent"
       ></Filters>
       <CalendarView
         v-if="selectedRepository"
@@ -17,6 +18,7 @@
         :permissions="permissions"
         :loadEvents="loadEvents"
         :filters="filters"
+        :focusEvent="focusEvent"
       ></CalendarView>
     </div>
     <div v-else-if="!loadingRepositories" class="h-[calc(100vh_-_12rem)] flex items-center justify-center flex-col gap-4" >
@@ -41,6 +43,17 @@ import {
   repositories_path
 } from '../../routes.js';
 
+const defaultFilters = () => ({
+  sub_types: {
+    calibration: true,
+    maintenance: true,
+    usage: true,
+    no_type: true
+  },
+  subject_ids: [],
+  assigned_user_ids: []
+});
+
 export default {
   name: 'EquipmentBookings',
   data() {
@@ -50,16 +63,8 @@ export default {
       selectedRepository: null,
       loadEvents: 0,
       permissions: {},
-      filters: {
-        sub_types: {
-          calibration: true,
-          maintenance: true,
-          usage: true,
-          no_type: true
-        },
-        subject_ids: [],
-        assigned_user_ids: []
-      }
+      focusEvent: null,
+      filters: defaultFilters()
     };
   },
   mixins: [StateMixin],
@@ -72,16 +77,7 @@ export default {
     selectedRepository() {
       this.loadPermissions();
 
-      this.filters = {
-        sub_types: {
-          calibration: true,
-          maintenance: true,
-          usage: true,
-          no_type: true
-        },
-        subject_ids: [],
-        assigned_user_ids: []
-      }
+      this.filters = defaultFilters();
 
       this.setUserState('equipment_bookings_selected_repository', {repository_id: this.selectedRepository});
     }
@@ -103,6 +99,16 @@ export default {
     }
   },
   methods: {
+    navigateToEvent(event) {
+      const repositoryId = event.attributes.subjects[0]?.repository_id;
+      if (!repositoryId) return;
+
+      this.filters = defaultFilters();
+      this.selectedRepository = repositoryId;
+      this.$nextTick(() => {
+        this.focusEvent = { ...event, nonce: Date.now() };
+      });
+    },
     loadPermissions() {
       if (this.permissionsUrl) {
         axios.get(this.permissionsUrl)

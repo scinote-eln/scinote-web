@@ -1306,6 +1306,7 @@ Rails.application.routes.draw do
 
   resources :calendar_events, only: %i(index show create update destroy) do
     post :check_create_overlaps, on: :collection
+    get :search, on: :collection
     post :check_update_overlaps, on: :member
     resources :calendar_event_participants, only: %i(index create destroy)
   end

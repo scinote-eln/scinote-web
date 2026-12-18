@@ -719,6 +719,47 @@ describe CalendarEventsController, type: :controller do
     end
   end
 
+  describe 'GET search' do
+    let!(:calendar_events) do
+      %w(Alpha Beta Gamma).each_with_index.map do |name, i|
+        create :calendar_event, created_by: user, team: team, subject: repository_row, name: name,
+                                start_datetime: (i + 1).days.from_now, end_datetime: (i + 1).days.from_now + 1.hour
+      end
+    end
+
+    it 'returns upcoming events with the cursor of the next page' do
+      stub_const('Constants::INFINITE_SCROLL_LIMIT', 2)
+
+      get :search, format: :json
+
+      body = response.parsed_body
+      expect(response).to have_http_status(:success)
+      expect(body['data'].map { |event| event['attributes']['name'] }).to eq %w(Alpha Beta)
+      expect(body['data'].first['attributes']['subjects'].first['repository_id']).to eq repository.id
+      expect(body['meta']['next_cursor']).to be_present
+
+      get :search, params: { cursor: body['meta']['next_cursor'] }, format: :json
+
+      body = response.parsed_body
+      expect(body['data'].map { |event| event['attributes']['name'] }).to eq %w(Gamma)
+      expect(body['meta']['next_cursor']).to be_nil
+    end
+
+    it 'filters by query' do
+      get :search, params: { query: 'beta' }, format: :json
+
+      expect(response.parsed_body['data'].map { |event| event['attributes']['name'] }).to eq %w(Beta)
+    end
+
+    it 'returns not found when equipment booking is disabled' do
+      allow(Repository).to(receive(:equipment_booking_enabled?)).and_return(false)
+
+      get :search, format: :json
+
+      expect(response).to have_http_status(:not_found)
+    end
+  end
+
   describe 'DELETE destroy' do
     let(:params) { { id: calendar_events.first.id } }
     let(:action) { delete :destroy, params: params }

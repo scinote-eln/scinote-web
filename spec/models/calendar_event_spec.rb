@@ -334,6 +334,30 @@ describe CalendarEvent, type: :model do
       end
     end
 
+    describe '#occurrences_overlapping' do
+      let(:frequency) { 'DAILY' }
+
+      it 'returns each occurrence with its range and drops the one already over' do
+        result = event.occurrences_overlapping(start + 1.hour, start + 1.day + 30.minutes)
+
+        expect(result).to eq [[start + 1.day, start + 1.day, start + 1.day + 1.hour]]
+      end
+
+      context 'with a full-day event' do
+        let(:event) do
+          build :calendar_event, start_datetime: nil, end_datetime: nil, start_date: Date.new(2030, 1, 31),
+                                 end_date: Date.new(2030, 1, 31)
+        end
+
+        it 'returns the occurrence as a date' do
+          Time.use_zone('Europe/Ljubljana') do
+            expect(event.occurrences_overlapping(Time.zone.local(2030, 1, 1), Time.zone.local(2030, 3, 1)))
+              .to eq [[Date.new(2030, 1, 31), Time.zone.local(2030, 1, 31), Time.zone.local(2030, 2, 1)]]
+          end
+        end
+      end
+    end
+
     describe '.datetime_filter' do
       let!(:recurring) do
         create :calendar_event, start_datetime: start, end_datetime: start + 1.hour, frequency: 'DAILY'

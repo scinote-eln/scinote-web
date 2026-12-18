@@ -270,15 +270,15 @@
 
 <script>
 
-import modalMixin from '../shared/modal_mixin';
-import SelectDropdown from '../shared/select_dropdown.vue';
-import RepositoryRowSelector from '../shared/repository_row_selector.vue';
-import usersRenderer from '../shared/select_dropdown_renderers/user.vue';
-import DateTimePicker from '../shared/date_time_picker.vue';
-import TinymceEditor from '../shared/tinymce_editor.vue';
+import modalMixin from '../../shared/modal_mixin';
+import SelectDropdown from '../../shared/select_dropdown.vue';
+import RepositoryRowSelector from '../../shared/repository_row_selector.vue';
+import usersRenderer from '../../shared/select_dropdown_renderers/user.vue';
+import DateTimePicker from '../../shared/date_time_picker.vue';
+import TinymceEditor from '../../shared/tinymce_editor.vue';
 import RecurringScopeModal from './recurring_scope_modal.vue';
 import OverlapWarningModal from './overlap_warning_modal.vue';
-import axios from '../../packs/custom_axios.js';
+import axios from '../../../packs/custom_axios.js';
 import {
   rows_list_team_repositories_path,
   assigned_users_equipment_bookings_path,
@@ -286,7 +286,7 @@ import {
   calendar_event_path,
   check_create_overlaps_calendar_events_path,
   check_update_overlaps_calendar_event_path
-} from '../../routes.js';
+} from '../../../routes.js';
 
 export default {
   name: 'EventManageModal',
