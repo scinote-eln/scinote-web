@@ -511,6 +511,7 @@ en:
       task: "Task"
       result: "Result"
       inventory_item: "Inventory item"
+      event: "Event"
       protocol: "Protocol"
       label_template: "Label template"
       report: "Report"
@@ -563,6 +564,25 @@ en:
       inventory_items: "Inventory items"
       protocol_templates: "Protocol templates"
       label_templates: "Label templates"
+      events: "Events"
+      items: "Items"
+      date_and_time: "Date & time"
+      recurrence:
+        daily: "Daily"
+        weekly: "Weekly"
+        monthly: "Monthly"
+        every_daily:
+          one: "Every day"
+          other: "Every %{count} days"
+        every_weekly:
+          one: "Every week"
+          other: "Every %{count} weeks"
+        every_monthly:
+          one: "Every month"
+          other: "Every %{count} months"
+        every_yearly:
+          one: "Every year"
+          other: "Every %{count} years"
       format: "Format"
       archived: "Archived"
       reports: "Reports"

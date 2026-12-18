@@ -130,6 +130,7 @@ import MyModuleProtocolsComponent from './groups/my_module_protocols.vue';
 import ResultsComponent from './groups/results.vue';
 import AssetsComponent from './groups/assets.vue';
 import RepositoryRowsComponent from './groups/repository_rows.vue';
+import CalendarEventsComponent from './groups/calendar_events.vue';
 import ProtocolsComponent from './groups/protocols.vue';
 import LabelTemplatesComponent from './groups/label_templates.vue';
 import ReportsComponent from './groups/reports.vue';
@@ -180,6 +181,7 @@ export default {
     ResultsComponent,
     AssetsComponent,
     RepositoryRowsComponent,
+    CalendarEventsComponent,
     ProtocolsComponent,
     LabelTemplatesComponent,
     ReportsComponent,
@@ -207,6 +209,7 @@ export default {
         'ResultsComponent',
         'AssetsComponent',
         'RepositoryRowsComponent',
+        'CalendarEventsComponent',
         'ProtocolsComponent',
         'LabelTemplatesComponent',
         'ReportsComponent'

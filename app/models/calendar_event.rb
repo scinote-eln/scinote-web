@@ -8,6 +8,8 @@ class CalendarEvent < ApplicationRecord
   # Columns that belong to one record and are never copied to an exception or a split-off series
   UNCOPIED_ATTRIBUTES = %w(id created_at updated_at recurring_event_id original_start_at
                            cancelled reminder_sent last_reminded_occurrence_at).freeze
+  SEARCHABLE_ATTRIBUTES = ['calendar_events.name', 'calendar_events.description', :children].freeze
+  
   # Activity types logged when a series is changed with the this / following / all scope
   SCOPED_ACTIVITY_TYPES = {
     update: {
@@ -91,6 +93,35 @@ class CalendarEvent < ApplicationRecord
   scope :assigned_users_filter, ->(user_ids) { where(id: CalendarEventParticipant.where(user_id: user_ids).select(:calendar_event_id)) }
   scope :active, -> { where(cancelled: false) }
   scope :event_sub_type_filter, ->(sub_types) { where(event_sub_type: sub_types) }
+  scope :searchable, -> { active.where(recurring_event_id: nil) }
+
+  def self.readable_by_user(user, teams = user.teams)
+    where(id: CalendarEventSubject.with_active_repository_row
+                                  .where(repository_rows: { repository_id: Repository.readable_by_user(user, teams).select(:id) })
+                                  .select(:calendar_event_id))
+  end
+
+  def self.search(user, _include_archived, query = nil, teams = user.teams, _options = {})
+    return none unless Repository.equipment_booking_enabled?
+
+    searchable.readable_by_user(user, teams).where_attributes_like_boolean(SEARCHABLE_ATTRIBUTES, query)
+  end
+
+  def self.search_by_search_fields_with_boolean(user, teams = [], query = nil, search_fields = [], options = {})
+    return none unless Repository.equipment_booking_enabled?
+
+    searchable.readable_by_user(user, teams)
+              .where_attributes_like_boolean(search_fields, query)
+              .limit(options[:limit] || Constants::SEARCH_LIMIT)
+  end
+
+  def self.where_children_attributes_like(query, _options = {})
+    unscoped.where(
+      id: CalendarEventSubject.with_active_repository_row
+                              .where('trim_html_tags(repository_rows.name) ILIKE ?', "%#{sanitize_sql_like(query.to_s)}%")
+                              .select(:calendar_event_id)
+    )
+  end
 
   def self.scoped_activity_type(action, scope, single_event_type)
     SCOPED_ACTIVITY_TYPES.dig(action, scope) || single_event_type
