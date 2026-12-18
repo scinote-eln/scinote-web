@@ -9,9 +9,35 @@ class CalendarEvent < ApplicationRecord
   UNCOPIED_ATTRIBUTES = %w(id created_at updated_at recurring_event_id original_start_at
                            cancelled reminder_sent last_reminded_occurrence_at).freeze
   SEARCHABLE_ATTRIBUTES = ['calendar_events.name', 'calendar_events.description', :children].freeze
+  
+  # Activity types logged when a series is changed with the this / following / all scope
+  SCOPED_ACTIVITY_TYPES = {
+    update: {
+      'this' => :update_booking_event_occurrence,
+      'following' => :update_following_booking_events,
+      'all' => :update_booking_event_series
+    },
+    delete: {
+      'this' => :delete_booking_event_occurrence,
+      'following' => :delete_following_booking_events,
+      'all' => :delete_booking_event_series
+    },
+    add_user: {
+      'this' => :add_user_to_booking_event_occurrence,
+      'following' => :add_user_to_following_booking_events,
+      'all' => :add_user_to_booking_event_series
+    },
+    remove_user: {
+      'this' => :remove_user_from_booking_event_occurrence,
+      'following' => :remove_user_from_following_booking_events,
+      'all' => :remove_user_from_booking_event_series
+    }
+  }.freeze
 
   # Start of the single occurrence this instance stands for when a series is expanded for the calendar
   attr_accessor :occurrence_start
+  # Starts of the occurrences an unsaved series skips, as persisted exceptions do for a saved one
+  attr_accessor :excluded_occurrence_starts
 
   belongs_to :team
   belongs_to :created_by, class_name: 'User'
@@ -97,6 +123,10 @@ class CalendarEvent < ApplicationRecord
     )
   end
 
+  def self.scoped_activity_type(action, scope, single_event_type)
+    SCOPED_ACTIVITY_TYPES.dig(action, scope) || single_event_type
+  end
+
   def subjects
     calendar_event_subjects.map(&:subject)
   end
@@ -167,9 +197,9 @@ class CalendarEvent < ApplicationRecord
     exception
   end
 
-  def locate_occurrence!(occurrence_start_at)
+  def locate_occurrence!(occurrence_start_at, lock: true)
     series = recurring_event || self
-    series.lock!
+    series.lock! if lock
 
     return [series, series.occurrence_key(original_start_at)] if recurring_event_id?
 
@@ -277,13 +307,40 @@ class CalendarEvent < ApplicationRecord
       index += 1
     end
 
-    return result if include_excluded || new_record?
+    return result if include_excluded
 
-    excluded_starts = exceptions.loaded? ? exceptions.map(&:original_start_at) : exceptions.pluck(:original_start_at)
+    excluded_starts = if new_record?
+                        Array(excluded_occurrence_starts)
+                      elsif exceptions.loaded?
+                        exceptions.map(&:original_start_at)
+                      else
+                        exceptions.pluck(:original_start_at)
+                      end
     excluded_keys = excluded_starts.compact.to_set { |start| occurrence_key(start) }
     result.reject { |occurrence| excluded_keys.include?(occurrence_key(occurrence)) }
   rescue ArgumentError, TypeError, NoMethodError, KeyError, RangeError
     []
+  end
+
+  # [occurrence, start time, end time] of the occurrences that end after window_start and start before window_end.
+  # Full-day occurrences span whole days in the current time zone, so they overlap anything on those days.
+  def occurrences_overlapping(window_start, window_end)
+    occurrences_between(window_start - duration, window_end).filter_map do |occurrence|
+      start_at, end_at = if full_day?
+                           [occurrence.in_time_zone, (occurrence + duration + 1.day).in_time_zone]
+                         else
+                           [occurrence, occurrence + duration]
+                         end
+      [occurrence, start_at, end_at] if end_at > window_start && start_at < window_end
+    end
+  end
+
+  def occurrence_ranges_between(window_start, window_end)
+    occurrences_overlapping(window_start, window_end).map { |_occurrence, start_at, end_at| [start_at, end_at] }
+  end
+
+  def as_occurrence(start)
+    clone.tap { |copy| copy.occurrence_start = start }
   end
 
   private

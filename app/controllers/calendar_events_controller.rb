@@ -5,12 +5,12 @@ class CalendarEventsController < ApplicationController
 
   before_action :check_calendar_events_enabled
   before_action :load_parent, only: :index
-  before_action :load_subjects, only: %i(create update)
-  before_action :load_calendar_event, except: %i(index create)
+  before_action :load_subjects, only: %i(create update check_create_overlaps check_update_overlaps)
+  before_action :load_calendar_event, except: %i(index create check_create_overlaps search)
   before_action :check_read_permission, only: :show
-  before_action :check_manage_permission, except: %i(index show create)
-  before_action :check_series_manage_permission, only: %i(update destroy)
-  before_action :check_subject_permission, only: %i(create update)
+  before_action :check_manage_permission, except: %i(index show create check_create_overlaps search)
+  before_action :check_series_manage_permission, only: %i(update destroy check_update_overlaps)
+  before_action :check_subject_permission, only: %i(create update check_create_overlaps check_update_overlaps)
 
   def index
     return render json: { errors: I18n.t('general.error') }, status: :bad_request unless calendar_window
@@ -24,13 +24,25 @@ class CalendarEventsController < ApplicationController
 
         render json: (
           @calendar_events.includes(:created_by, :users, :exceptions, calendar_event_subjects: :subject).flat_map do |event|
-            event.occurrences_between(window_start - event.duration, window_end).map do |start|
-              event.clone.tap { |occurrence| occurrence.occurrence_start = start }
-            end
+            event.occurrences_between(window_start - event.duration, window_end).map { |start| event.as_occurrence(start) }
           end
         ), each_serializer: CalendarEventSerializer
       end
     end
+  end
+
+  def search
+    service = CalendarEvents::SearchService.new(
+      user: current_user,
+      team: current_team,
+      query: params[:query],
+      cursor: params[:cursor]
+    )
+    calendar_events = service.call
+
+    render json: calendar_events,
+           each_serializer: CalendarEventSerializer,
+           meta: { next_cursor: service.next_cursor }
   end
 
   def show
@@ -47,7 +59,7 @@ class CalendarEventsController < ApplicationController
       @calendar_event = CalendarEvent.new(calendar_event_params.merge(team: current_team, created_by: current_user))
       @subjects.each { |subject| @calendar_event.calendar_event_subjects.build(subject: subject) }
       @calendar_event.save!
-      log_activity(@calendar_event, :calendar_event_created)
+      log_activity(@calendar_event, @calendar_event.recurring? ? :create_recurring_booking_event : :calendar_event_created)
       calendar_event_params[:user_ids]&.each do |user_id|
         log_activity(@calendar_event, :calendar_event_participant_created, { user_target: user_id })
       end
@@ -67,6 +79,7 @@ class CalendarEventsController < ApplicationController
     new_ids = participant_ids - current_participant_ids
     old_description = @calendar_event.description
     old_subject_ids = @calendar_event.calendar_event_subjects.map(&:subject_id).sort
+    scope = recurring_scope
 
     ActiveRecord::Base.transaction do
       @calendar_event = CalendarEvents::UpdateService.call(
@@ -80,9 +93,13 @@ class CalendarEventsController < ApplicationController
 
       calendar_event_annotation_notification(old_description) if @calendar_event.description != old_description
 
-      log_activity(@calendar_event, :calendar_event_updated) if @calendar_event.saved_changes? || subjects_changed
-      new_ids.each { |user_id| log_activity(@calendar_event, :calendar_event_participant_created, { user_target: user_id }) }
-      removed_ids.each { |user_id| log_activity(@calendar_event, :calendar_event_participant_deleted, { user_target: user_id }) }
+      updated_type = CalendarEvent.scoped_activity_type(:update, scope, :calendar_event_updated)
+      added_type = CalendarEvent.scoped_activity_type(:add_user, scope, :calendar_event_participant_created)
+      removed_type = CalendarEvent.scoped_activity_type(:remove_user, scope, :calendar_event_participant_deleted)
+
+      log_activity(@calendar_event, updated_type) if @calendar_event.saved_changes? || subjects_changed
+      new_ids.each { |user_id| log_activity(@calendar_event, added_type, { user_target: user_id }) }
+      removed_ids.each { |user_id| log_activity(@calendar_event, removed_type, { user_target: user_id }) }
     end
 
     render json: @calendar_event, serializer: CalendarEventSerializer, user: current_user
@@ -93,7 +110,8 @@ class CalendarEventsController < ApplicationController
 
   def destroy
     ActiveRecord::Base.transaction do
-      log_activity(@calendar_event, :calendar_event_deleted, { participant_user_ids: @calendar_event.user_ids.join(',') })
+      deleted_type = CalendarEvent.scoped_activity_type(:delete, recurring_scope, :calendar_event_deleted)
+      log_activity(@calendar_event, deleted_type, { participant_user_ids: @calendar_event.user_ids.join(',') })
 
       if params[:scope].blank? || !@calendar_event.part_of_series?
         @calendar_event.destroy!
@@ -116,6 +134,42 @@ class CalendarEventsController < ApplicationController
       render json: { errors: e.message }, status: :unprocessable_entity
       raise ActiveRecord::Rollback
     end
+  end
+
+  def check_create_overlaps
+    event = CalendarEvent.new(calendar_event_params.merge(team: current_team, created_by: current_user))
+    @subjects.each { |subject| event.calendar_event_subjects.build(subject: subject) }
+    unless event.valid?
+      return render json: { errors: event.errors.full_messages.to_sentence }, status: :unprocessable_entity
+    end
+
+    subjects = CalendarEvents::FindOverlappingSubjectsService.call(event: event, subjects: @subjects)
+
+    render json: { data: subjects.map { |subject| { id: subject.id, name: subject.name, code: subject.code } } }
+  end
+
+  def check_update_overlaps
+    event = CalendarEvents::UpdateService.new(
+      event: @calendar_event,
+      params: calendar_event_params,
+      subjects: @subjects,
+      scope: params[:scope],
+      occurrence_start_at: params[:occurrence_start_at]
+    ).preview
+    unless event.valid?
+      return render json: { errors: event.errors.full_messages.to_sentence }, status: :unprocessable_entity
+    end
+
+    subjects = CalendarEvents::FindOverlappingSubjectsService.call(
+      event: event,
+      subjects: @subjects,
+      exclude_series_id: @calendar_event.recurring_event_id || @calendar_event.id
+    )
+
+    render json: { data: subjects.map { |subject| { id: subject.id, name: subject.name, code: subject.code } } }
+  rescue ActiveRecord::RecordInvalid, ArgumentError => e
+    Rails.logger.error e.message
+    render json: { errors: e.message }, status: :unprocessable_entity
   end
 
   private
@@ -227,6 +281,10 @@ class CalendarEventsController < ApplicationController
     @calendar_window = valid ? [window_start, window_end] : nil
   rescue ArgumentError
     @calendar_window = nil
+  end
+
+  def recurring_scope
+    params[:scope] if params[:scope].present? && @calendar_event.part_of_series?
   end
 
   def log_activity(calendar_event, type_of, message_items = {})

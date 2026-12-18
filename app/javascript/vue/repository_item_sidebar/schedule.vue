@@ -59,7 +59,7 @@
 
 <script>
 import axios from '../../packs/custom_axios.js';
-import manageEventModal from '../equipment_bookings/manage_modal.vue';
+import manageEventModal from '../equipment_bookings/modals/manage_modal.vue';
 import ScheduleEvent from './schedule_event.vue';
 import { eventToFormData } from '../equipment_bookings/event_helpers.js';
 

@@ -3,7 +3,7 @@
 class RepositoryRowSerializer < ActiveModel::Serializer
   include Rails.application.routes.url_helpers
 
-  attributes :id, :name, :code, :url
+  attributes :id, :name, :code, :url, :repository_id
 
   has_many :repository_cells, serializer: RepositoryCellImportSerializer
 

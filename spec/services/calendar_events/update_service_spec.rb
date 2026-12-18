@@ -337,4 +337,69 @@ describe CalendarEvents::UpdateService do
       expect(new_series.frequency).to eq 'DAILY'
     end
   end
+
+  describe '#preview' do
+    def preview(scope, event: series, occurrence_start_at: third.iso8601, params: self.params)
+      described_class.new(event: event, params: ActionController::Parameters.new(params).permit!,
+                          subjects: subjects, scope: scope, occurrence_start_at: occurrence_start_at).preview
+    end
+
+    def ranges(record)
+      record.occurrence_ranges_between(*window)
+    end
+
+    # The preview must describe exactly the occurrences the real update saves
+    def expect_preview_to_match(scope, **args)
+      previewed = nil
+      expect { previewed = preview(scope, **args) }.not_to change(CalendarEvent, :count)
+      expect(previewed).to be_new_record
+      expect(previewed).to be_valid
+
+      expect(ranges(previewed)).to eq ranges(call(scope, **args).reload)
+    end
+
+    it 'does not write anything' do
+      before = CalendarEvent.order(:id).map(&:attributes)
+
+      %w(this following all).each { |scope| preview(scope) }
+
+      expect(CalendarEvent.order(:id).map(&:attributes)).to eq before
+    end
+
+    it('matches scope this') { expect_preview_to_match('this') }
+    it('matches scope following') { expect_preview_to_match('following') }
+    it('matches scope all') { expect_preview_to_match('all') }
+
+    it 'matches scope following from the first occurrence' do
+      expect_preview_to_match('following', occurrence_start_at: start.iso8601,
+                                           params: params.merge(start_datetime: (start + 2.hours).iso8601,
+                                                                end_datetime: (start + 3.hours).iso8601))
+    end
+
+    it 'matches scope this when editing an override' do
+      override = call('this')
+
+      expect_preview_to_match('this', event: override, occurrence_start_at: nil,
+                                      params: params.merge(start_datetime: (third + 5.hours).iso8601,
+                                                           end_datetime: (third + 6.hours).iso8601))
+    end
+
+    context 'with an existing override elsewhere in the series' do
+      before do
+        call('this', occurrence_start_at: (start + 4.weeks).iso8601,
+                     params: params.merge(start_datetime: (start + 4.weeks + 5.hours).iso8601,
+                                          end_datetime: (start + 4.weeks + 6.hours).iso8601))
+      end
+
+      it('keeps the moved occurrence skipped with scope all') { expect_preview_to_match('all') }
+
+      it 'brings the occurrence back when the rule changes' do
+        expect_preview_to_match('all', params: params.merge(frequency: 'DAILY'))
+      end
+    end
+
+    it 'raises for an invalid occurrence' do
+      expect { preview('this', occurrence_start_at: (third + 1.minute).iso8601) }.to raise_error(ArgumentError)
+    end
+  end
 end
