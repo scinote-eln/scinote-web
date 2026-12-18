@@ -1,8 +1,9 @@
 <template>
   <div>
-    <div v-if="canManage" class="flex items-center gap-1">
+    <div v-if="canManage" class="relative flex items-center gap-1" :title="mandatoryErrorTitle">
       <DateTimePicker
-        class="borderless-input table-cell-input -mt-[1px]"
+        :class="{ 'borderless-input table-cell-input -mt-[1px]': !params.inSidebar }"
+        :error="showError"
         :defaultValue="value"
         @change="updateValue"
         @closed="saveValue"
@@ -14,6 +15,7 @@
         :range="isRange"
         valueType="stringWithoutTimezone"
         :clearable="true"/>
+      <MandatoryError :show="params.inSidebar && showError" />
     </div>
     <div v-else-if="params.value">
       <div v-if="isRange" class="flex items-center gap-1">
@@ -34,6 +36,8 @@
 
 <script>
 import DateTimePicker from '../../../../shared/date_time_picker.vue';
+import MandatoryError from './mandatory_error.vue';
+import mandatoryCellMixin from '../mixins/mandatory_cell.js';
 
 export default {
   name: 'DateTimeShared',
@@ -42,8 +46,10 @@ export default {
       required: true
     }
   },
+  mixins: [mandatoryCellMixin],
   components: {
-    DateTimePicker
+    DateTimePicker,
+    MandatoryError
   },
   created() {
     if (this.isRange) {
@@ -63,6 +69,11 @@ export default {
     };
   },
   computed: {
+    isEmpty() {
+      if (Array.isArray(this.value)) return !this.value[0] || !this.value[1];
+
+      return !this.value;
+    },
     canManage() {
       return this.params?.data?.permissions?.manage || false;
     },
@@ -118,6 +129,8 @@ export default {
       }
     },
     saveValue() {
+      if (this.blockedByMandatory()) return;
+
       let valueToSend;
 
       if (this.isRange) {

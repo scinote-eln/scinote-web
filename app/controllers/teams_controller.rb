@@ -12,6 +12,7 @@ class TeamsController < ApplicationController
                                      available_settings update_setting)
   before_action :load_current_folder, only: :sidebar
   before_action :check_read_permissions, except: %i(view_type visible_teams visible_users current_team_users)
+  before_action :check_manage_permissions, only: %i(automations automation_settings update_automation_settings)
   before_action :check_export_projects_permissions, only: %i(export_projects_modal export_projects)
   before_action :set_breadcrumbs_items, only: %i(automations)
 

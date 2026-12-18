@@ -10,6 +10,8 @@ module Api
       end
       before_action :check_manage_permissions, only: %i(create update)
       before_action :check_delete_permissions, only: :destroy
+      before_action :check_mandatory_columns, only: :create
+      before_action :check_mandatory_updated_cells, only: :update
 
       def index
         items = if params.dig(:filter, :archived).present?
@@ -121,6 +123,47 @@ module Api
         unless can_delete_repository_rows?(@inventory) && @inventory_item.archived?
           raise PermissionError.new(RepositoryRow, :delete)
         end
+      end
+
+      def check_mandatory_columns
+        cells = inventory_cells_params.to_a.to_h do |cell|
+          [cell.dig(:attributes, :column_id).to_s, cell.dig(:attributes, :value)]
+        end
+        missing_columns = RepositoryRows::MandatoryCellsValidator.call(repository: @inventory, cells: cells)
+        return if missing_columns.empty?
+
+        render_mandatory_errors(missing_columns)
+      end
+
+      def check_mandatory_updated_cells
+        return if inventory_cells_params.blank?
+
+        cells = @inventory_item.repository_cells.where(id: inventory_cells_params.map { |c| c[:id] })
+                               .includes(:repository_column)
+                               .index_by { |cell| cell.id.to_s }
+        payloads = inventory_cells_params.filter_map do |cell_params|
+          cell = cells[cell_params[:id].to_s]
+          [cell.repository_column, cell_params.dig(:attributes, :value)] if cell
+        end
+        missing_columns = RepositoryRows::MandatoryCellsValidator.call(
+          repository: @inventory,
+          cells: payloads.to_h { |column, value| [column.id, value] },
+          columns: payloads.map(&:first)
+        )
+        return if missing_columns.empty?
+
+        render_mandatory_errors(missing_columns)
+      end
+
+      def render_mandatory_errors(missing_columns)
+        render json: {
+          errors: missing_columns.map do |column|
+            { id: request.uuid,
+              status: 400,
+              title: I18n.t('api.core.errors.inventory_column_mandatory.title'),
+              detail: I18n.t('api.core.errors.inventory_column_mandatory.detail', column_name: column.name, id: column.id) }
+          end
+        }, status: :bad_request
       end
 
       def inventory_item_params

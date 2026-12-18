@@ -1,11 +1,11 @@
 @font-face {
   font-family: 'SN-icon-font';
-  src:  url('fonts/SN-icon-font.eot?9igqa4');
-  src:  url('fonts/SN-icon-font.eot?9igqa4#iefix') format('embedded-opentype'),
-    url('fonts/SN-icon-font.woff2?9igqa4') format('woff2'),
-    url('fonts/SN-icon-font.ttf?9igqa4') format('truetype'),
-    url('fonts/SN-icon-font.woff?9igqa4') format('woff'),
-    url('fonts/SN-icon-font.svg?9igqa4#SN-icon-font') format('svg');
+  src:  url('fonts/SN-icon-font.eot?l8f3kh');
+  src:  url('fonts/SN-icon-font.eot?l8f3kh#iefix') format('embedded-opentype'),
+    url('fonts/SN-icon-font.woff2?l8f3kh') format('woff2'),
+    url('fonts/SN-icon-font.ttf?l8f3kh') format('truetype'),
+    url('fonts/SN-icon-font.woff?l8f3kh') format('woff'),
+    url('fonts/SN-icon-font.svg?l8f3kh#SN-icon-font') format('svg');
   font-weight: normal;
   font-style: normal;
   font-display: block;
@@ -766,4 +766,7 @@
 }
 .sn-icon-draft:before {
   content: "\e9f6";
+}
+.sn-icon-locked-columns:before {
+  content: "\e9f7";
 }

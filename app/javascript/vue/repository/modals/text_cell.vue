@@ -16,10 +16,14 @@
           </h4>
         </div>
         <div class="modal-body">
-          <div v-if="editMode" class="sci-input-container-v2 !h-40">
+          <div v-if="editMode"
+               class="sci-input-container-v2 !h-40"
+               :class="{ error: fieldError }"
+               :data-error="fieldError">
             <textarea
               v-model="textValue"
               ref="input"
+              @blur="touched = true"
               class="sci-input-field w-full "
               data-e2e="e2e-TX-invItems-addTextModal-textArea"
             ></textarea>
@@ -71,16 +75,45 @@ export default {
   name: 'TextCellModal',
   props: {
     colDef: Object,
-    row: Object
+    row: Object,
+    errorMessage: { type: String, default: null }
   },
   data: () => ({
     textValue: '',
+    touched: false,
+    rejectedValue: null,
     originalValue: '',
     editMode: false
   }),
+  watch: {
+    errorMessage(newVal) {
+      this.rejectedValue = newVal ? this.textValue.trim().toLowerCase() : null;
+    }
+  },
   computed: {
     canManage() {
       return this.row.permissions?.manage || false;
+    },
+    mandatory() {
+      const { isMandatory, mandatory } = this.colDef.cellRendererParams || {};
+
+      return isMandatory ? !!isMandatory() : !!mandatory;
+    },
+    isEmpty() {
+      return this.textValue.trim() === '';
+    },
+    showError() {
+      return this.mandatory && this.touched && this.isEmpty;
+    },
+    showUniqueError() {
+      return !!this.errorMessage && this.rejectedValue !== null
+        && this.textValue.trim().toLowerCase() === this.rejectedValue;
+    },
+    fieldError() {
+      if (this.showError) return this.i18n.t('repositories.mandatory_column.field_error');
+      if (this.showUniqueError) return this.errorMessage;
+
+      return null;
     }
   },
   created() {
@@ -117,6 +150,11 @@ export default {
       this.$nextTick(this.initContent);
     },
     saveCell() {
+      this.textValue = this.$refs.input.value;
+      this.touched = true;
+      if (this.showError && this.row.id) return;
+      if (this.showUniqueError) return;
+
       this.$emit(
         'updateCell',
         this.row,

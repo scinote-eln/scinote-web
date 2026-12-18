@@ -187,6 +187,39 @@ describe TeamsController, type: :controller do
           format: :json
       expect(response).to have_http_status(:unprocessable_entity)
     end
+
+    let(:stored_automation_settings) { { 'tasks' => { 'task_status_in_progress' => { 'on_step_completion' => true } } } }
+    let(:changed_automation_settings) { { 'tasks' => { 'task_status_in_progress' => { 'on_step_completion' => 'false' } } } }
+
+    %w(viewer normal_user).each do |role_key|
+      context "when the user is a #{role_key.humanize(capitalize: false)} in the team" do
+        before do
+          role = UserRole.find_by(name: I18n.t("user_roles.predefined.#{role_key}")) || create(:"#{role_key}_role")
+          team.user_assignments.find_by(user: user).update!(user_role: role)
+        end
+
+        it 'GET automations is forbidden' do
+          get :automations, params: { id: team.id }
+          expect(response).to have_http_status(:forbidden)
+        end
+
+        it 'GET automation_settings is forbidden' do
+          get :automation_settings, params: { id: team.id }, format: :json
+          expect(response).to have_http_status(:forbidden)
+          expect(response.body).not_to include('updateUrl')
+        end
+
+        it 'PUT update_automation_settings is forbidden and keeps the settings' do
+          team.update!(settings: team.settings.merge('team_automation_settings' => stored_automation_settings))
+
+          expect do
+            put :update_automation_settings,
+                params: { id: team.id, team: { team_automation_settings: changed_automation_settings } }, format: :json
+          end.not_to(change { team.reload.settings['team_automation_settings'] })
+          expect(response).to have_http_status(:forbidden)
+        end
+      end
+    end
   end
 
   describe 'team settings' do

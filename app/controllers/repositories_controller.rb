@@ -20,7 +20,10 @@ class RepositoriesController < ApplicationController
   before_action :check_view_permissions, except: %i(index create_modal create update destroy parse_sheet
                                                     import_records archive restore actions_toolbar
                                                     export_repositories list user_roles)
-  before_action :check_manage_permissions, only: %i(rename_modal update)
+  before_action :check_manage_permissions, only: %i(rename_modal update update_unique_item_names)
+  before_action :check_manage_rows_permissions,
+                only: %i(duplicates_scan_status export_duplicates dismiss_duplicates_banner)
+  before_action :check_enforce_table_state_permissions, only: :update_table_state
   before_action :check_delete_permissions, only: %i(destroy destroy_modal)
   before_action :check_archive_permissions, only: %i(archive restore)
   before_action :check_create_permissions, only: %i(create_modal create)
@@ -177,6 +180,12 @@ class RepositoriesController < ApplicationController
     Repository.transaction do
       @repository = Repository.new(team: current_team, created_by: current_user)
       @repository.assign_attributes(repository_params)
+      @repository.enforce_unique_item_names =
+        ActiveModel::Type::Boolean.new.cast(params.dig(:repository, :enforce_unique_item_names)) || false
+      @repository.unique_item_names_case_sensitive = @repository.enforce_unique_item_names &&
+                                                     ActiveModel::Type::Boolean.new.cast(
+                                                       params.dig(:repository, :unique_item_names_case_sensitive)
+                                                     ) != false
 
       @repository.save!
       log_activity(:create_inventory)
@@ -244,6 +253,58 @@ class RepositoriesController < ApplicationController
     render json: {
       message: t('repositories.index.delete_flash', name: @repository.name)
     }
+  end
+
+  def update_table_state
+    if @repository.update(table_state_params)
+      render json: {
+        enforce_table_state: @repository.enforce_table_state,
+        default_table_state: @repository.default_table_state
+      }
+    else
+      render json: @repository.errors, status: :unprocessable_entity
+    end
+  end
+
+  def update_unique_item_names
+    if @repository.update(unique_item_names_params)
+      render json: {
+        enforce_unique_item_names: @repository.enforce_unique_item_names,
+        unique_item_names_case_sensitive: @repository.unique_item_names_case_sensitive
+      }
+    else
+      errors = @repository.errors.as_json
+      if @repository.errors.of_kind?(:enforce_unique_item_names, :duplicates_exist)
+        @repository.scan_for_duplicates!(Repository::UNIQUENESS_SCAN_NAME_TARGET,
+                                         @repository.unique_item_names_case_sensitive?)
+        errors[:duplicates_scan] = @repository.duplicates_scan_status
+      end
+      render json: errors, status: :unprocessable_content
+    end
+  end
+
+  def duplicates_scan_status
+    render json: @repository.duplicates_scan_status
+  end
+
+  def dismiss_duplicates_banner
+    @repository.dismiss_duplicates_banner!
+    head :ok
+  end
+
+  def export_duplicates
+    row_ids = @repository.repository_rows.active.where(uniqueness_conflict: true).order(:id).pluck(:id)
+    if row_ids.any? && params[:header_ids].present?
+      RepositoryZipExportJob.perform_later(
+        user_id: current_user.id,
+        params: { repository_id: @repository.id, row_ids: row_ids, header_ids: params[:header_ids] },
+        file_type: 'xlsx'
+      )
+      log_activity(:export_inventory_items)
+      render json: { message: t('zip_export.export_request_success') }
+    else
+      render json: { message: t('zip_export.export_error') }, status: :unprocessable_content
+    end
   end
 
   def rename_modal
@@ -603,10 +664,18 @@ class RepositoriesController < ApplicationController
     render_403 unless can_manage_repository?(@repository)
   end
 
+  def check_manage_rows_permissions
+    render_403 unless RepositoryBase.inventory_integrity_enabled? && can_manage_repository_rows?(@repository)
+  end
+
   def check_archive_permissions
     @repositories.each do |repository|
       return render_403 unless can_archive_repository?(repository)
     end
+  end
+
+  def check_enforce_table_state_permissions
+    render_403 unless can_manage_repository_enforce_state?(@repository)
   end
 
   def check_delete_permissions
@@ -615,6 +684,14 @@ class RepositoriesController < ApplicationController
 
   def repository_params
     params.require(:repository).permit(:name, :repository_template_id)
+  end
+
+  def unique_item_names_params
+    params.require(:repository).permit(:enforce_unique_item_names, :unique_item_names_case_sensitive)
+  end
+
+  def table_state_params
+    params.require(:repository).permit(:enforce_table_state, default_table_state: {})
   end
 
   def import_params

@@ -152,13 +152,15 @@ export default {
     }
   },
   methods: {
-    legacyColumnIds() {
+    legacyColumnIds(visibleOnly = false) {
       const headerIDs = [];
       const activeConfig = this.$refs.repositoryTable.gridApi?.getColumnState();
 
       if (activeConfig) {
         const pinnedSorted = activeConfig.filter(column => column.pinned === 'left').concat(activeConfig.filter(column => column.pinned !== 'left'));
         pinnedSorted.forEach((column) => {
+          if (visibleOnly && column.hide) return;
+
           const legacyId = this.repositoryColumnsDef.find((col) => col.field == column.colId)?.cellRendererParams?.legacyId;
           if (legacyId) {
             headerIDs.push(legacyId);
@@ -190,7 +192,13 @@ export default {
                 columnDataType: column.attributes.data_type,
                 legacyId: parseInt(column.id, 10),
                 columnItems: column.attributes.column_items,
-                metadata: column.attributes.metadata
+                metadata: column.attributes.metadata,
+                mandatory: column.attributes.mandatory,
+                enforceUnique: !!column.attributes.metadata?.enforce_unique,
+                isMandatory: () => this.mandatoryColumns?.[field] ?? column.attributes.mandatory
+              },
+              headerComponentParams: {
+                isMandatory: () => this.mandatoryColumns?.[field] ?? column.attributes.mandatory
               },
               suppressColumnsToolPanel: true
             });

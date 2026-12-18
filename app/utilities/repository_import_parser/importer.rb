@@ -17,13 +17,13 @@ module RepositoryImportParser
       @id_index = nil
       @created_rows_count = 0
       @updated_rows_count = 0
-      @header_skipped = false
       @repository = repository
       @sheet = sheet
       @rows = SpreadsheetParser.spreadsheet_enumerator(@sheet).reject { |r| r.all?(&:blank?) }
       @mappings = mappings
       @user = user
       @repository_columns = @repository.repository_columns
+      @mandatory_columns = @repository_columns.where(mandatory: true).to_a
       @can_edit_existing_items = true # can_edit_existing_items
       @should_overwrite_with_empty_cells = true # should_overwrite_with_empty_cells
       @preview = preview
@@ -69,15 +69,11 @@ module RepositoryImportParser
     def import_rows!
       checked_rows = []
       duplicate_ids = SpreadsheetParser.duplicate_ids(@sheet)
+      incoming_rows = parse_incoming_rows
+      @in_file_duplicate_values = find_in_file_duplicate_values(incoming_rows)
 
-      @rows.each do |row|
-        unless @header_skipped
-          @header_skipped = true
-          next
-        end
-
-        incoming_row = SpreadsheetParser.parse_row(row, @sheet, date_format: @user.settings['date_format'])
-        next if incoming_row.compact.blank?
+      incoming_rows.each do |incoming_row|
+        result = nil
 
         if @id_index
           id = incoming_row[@id_index].to_s.gsub(RepositoryRow::ID_PREFIX, '')
@@ -85,27 +81,42 @@ module RepositoryImportParser
           if id.present?
             existing_row = @repository.repository_rows.includes(repository_cells: :value).find_by(id: id)
 
-            existing_row ||= @repository.repository_rows.new(
-              id: SecureRandom.uuid,
-              created_by: @user,
-              last_modified_by: @user,
-              import_status: 'invalid',
-              import_message: I18n.t('repositories.import_records.steps.step3.status_message.not_exist', id: id.to_i)
-            )
+            if existing_row.nil?
+              not_exist_message =
+                I18n.t('repositories.import_records.steps.step3.status_message.not_exist', id: id.to_i)
+              existing_row = @repository.repository_rows.new(
+                created_by: @user,
+                last_modified_by: @user
+              )
+              result = ImportRowResult.new(
+                row: existing_row,
+                status: 'invalid',
+                message: not_exist_message,
+                cell_errors: { 'code' => { message: not_exist_message, value: incoming_row[@id_index].to_s } }
+              )
+            end
           end
         end
 
         if existing_row.present?
+          result ||= ImportRowResult.new(row: existing_row)
+
           if !@can_edit_existing_items
-            existing_row.import_status = 'unchanged'
+            result.status = 'unchanged'
           elsif existing_row.archived
-            existing_row.import_status = 'archived'
+            result.status = 'archived'
           elsif duplicate_ids.include?(existing_row.code)
-            existing_row.import_status = 'duplicated'
+            result.status = 'duplicated'
+            result.cell_errors = {
+              'code' => {
+                message: I18n.t('repositories.import_records.steps.step3.status_message.duplicated'),
+                value: existing_row.code
+              }
+            }
           end
 
-          if existing_row.import_status.present?
-            checked_rows << existing_row if @preview
+          if result.status.present?
+            checked_rows << result if @preview
             next
           end
         end
@@ -127,27 +138,44 @@ module RepositoryImportParser
     end
 
     def import_row(repository_row, import_row)
-      @repository.transaction do
+      failed_result = nil
+
+      result = @repository.transaction do
         @errors = []
+        @cell_errors = {}
+        @changed_columns = []
+        @mandatory_missing = []
+        @unique_violations = []
         @updated = false
         repository_row_name = try_decimal_to_string(import_row[@name_index])
-        if repository_row.present?
-          repository_row.name = repository_row_name
-        else
+        created = repository_row.blank?
+        if created
           repository_row = RepositoryRow.new(name: repository_row_name,
                                              repository: @repository,
                                              created_by: @user,
-                                             last_modified_by: @user,
-                                             import_status: 'created')
+                                             last_modified_by: @user)
+        else
+          repository_row.name = repository_row_name
+        end
+
+        name_changed = repository_row.new_record? ? repository_row.name.present? : repository_row.name_changed?
+        @changed_columns << 'name' if name_changed
+
+        if in_file_duplicate?('name', repository_row_name)
+          raise ActiveRecord::Rollback unless @preview
+
+          @unique_violations << 'name'
         end
 
         if @preview
           repository_row.validate
-          repository_row.id = SecureRandom.uuid.gsub(/[a-zA-Z-]/, '') unless repository_row.id.present?  # ID required for preview with serializer
         else
           repository_row.save!
         end
+        extract_unique_violation(repository_row.errors, :name, 'name')
         @errors << repository_row.errors.full_messages.join(',') if repository_row.errors.present?
+        name_errors = repository_row.errors.full_messages_for(:name)
+        @cell_errors['name'] = { message: name_errors.join(', ') } if name_errors.present?
 
         @updated = repository_row.changed?
 
@@ -156,6 +184,12 @@ module RepositoryImportParser
 
           value = import_row[index]
           value = try_decimal_to_string(value) unless column.repository_number_value?
+
+          if in_file_duplicate?(column.id.to_s, value)
+            raise ActiveRecord::Rollback unless @preview
+
+            @unique_violations << column.id.to_s
+          end
 
           cell_value = if value.present?
                          column.data_type.constantize.import_from_text(
@@ -176,11 +210,14 @@ module RepositoryImportParser
           if value.present? && cell_value.nil?
             raise ActiveRecord::Rollback unless @preview
 
-            @errors << I18n.t('activerecord.errors.models.repository_cell.incorrect_format')
+            incorrect_format_message = I18n.t('activerecord.errors.models.repository_cell.incorrect_format')
+            @errors << incorrect_format_message
+            @cell_errors[column.id.to_s] = { message: incorrect_format_message, value: value.to_s }
             next
           end
 
           existing_cell = repository_row.repository_cells.find { |c| c.repository_column_id == column.id }
+          previous_formatted = formatted_cell_value(existing_cell) if @preview
 
           existing_cell = if cell_value.nil?
                             handle_nil_cell_value(existing_cell)
@@ -189,25 +226,130 @@ module RepositoryImportParser
                           end
 
           @updated ||= @preview ? existing_cell&.value&.changed? : existing_cell&.value&.saved_changes?
-          @errors << existing_cell.value.errors.full_messages.join(',') if existing_cell&.value&.errors.present?
+          cell_changed = @preview && previous_formatted != formatted_cell_value(existing_cell)
+          @changed_columns << column.id.to_s if cell_changed
+
+          next if existing_cell&.value&.errors.blank?
+
+          extract_unique_violation(existing_cell.value.errors, :data, column.id.to_s)
+          next if existing_cell.value.errors.blank?
+
+          cell_error_message = existing_cell.value.errors.full_messages.join(',')
+          @errors << cell_error_message
+          @cell_errors[column.id.to_s] = { message: cell_error_message }
         end
 
-        repository_row.import_status = if @errors.present?
-                                         'invalid'
-                                       elsif repository_row.import_status == 'created'
-                                         @created_rows_count += 1
-                                         'created'
-                                       elsif @updated
-                                         @updated_rows_count += 1
-                                         'updated'
-                                       else
-                                         'unchanged'
-                                       end
-        repository_row.import_message = @errors.join(',').downcase if @errors.present?
-        repository_row
-      rescue ActiveRecord::RecordInvalid
+        @mandatory_missing = RepositoryRows::MandatoryCellsValidator
+                             .call(repository: @repository, existing_row: repository_row, columns: @mandatory_columns)
+                             .map { |column| column.id.to_s }
+        if @mandatory_missing.present?
+          @errors << I18n.t('repositories.import_records.steps.step3.status_message.mandatory_missing')
+          raise ActiveRecord::Rollback unless @preview
+        end
+
+        if @unique_violations.present?
+          @errors << I18n.t('repositories.import_records.steps.step3.status_message.unique_violation')
+          raise ActiveRecord::Rollback unless @preview
+        end
+
+        status = if @errors.present?
+                   'invalid'
+                 elsif created
+                   @created_rows_count += 1
+                   'created'
+                 elsif @updated
+                   @updated_rows_count += 1
+                   'updated'
+                 else
+                   'unchanged'
+                 end
+
+        ImportRowResult.new(
+          row: repository_row,
+          status: status,
+          message: (@errors.join(',').downcase if @errors.present?),
+          cell_errors: @cell_errors,
+          changed_columns: @changed_columns,
+          mandatory_missing: @mandatory_missing,
+          unique_violations: @unique_violations.uniq
+        )
+      rescue ActiveRecord::RecordInvalid => e
+        failed_result = record_invalid_result(repository_row, e)
         raise ActiveRecord::Rollback
       end
+
+      result || failed_result
+    end
+
+    def record_invalid_result(repository_row, error)
+      errors = @errors + [error.record.errors.full_messages.join(',').presence || error.message]
+
+      ImportRowResult.new(
+        row: repository_row || @repository.repository_rows.new,
+        status: 'invalid',
+        message: errors.join(',').downcase,
+        cell_errors: @cell_errors,
+        changed_columns: @changed_columns,
+        mandatory_missing: @mandatory_missing,
+        unique_violations: @unique_violations.uniq
+      )
+    end
+
+    def parse_incoming_rows
+      @rows.drop(1).filter_map do |row|
+        incoming_row = SpreadsheetParser.parse_row(row, @sheet, date_format: @user.settings['date_format'])
+        incoming_row if incoming_row.compact.present?
+      end
+    end
+
+    def find_in_file_duplicate_values(incoming_rows)
+      return {} unless RepositoryBase.inventory_integrity_enabled? && @repository.is_a?(Repository)
+
+      unique_import_fields.to_h do |key, index, case_sensitive|
+        values = incoming_rows.filter_map { |row| uniqueness_key(row[index], case_sensitive) }
+        [key, { case_sensitive: case_sensitive, values: values.tally.select { |_, count| count > 1 }.keys.to_set }]
+      end
+    end
+
+    def unique_import_fields
+      fields = []
+      if @name_index >= 0 && @repository.enforce_unique_item_names?
+        fields << ['name', @name_index, @repository.unique_item_names_case_sensitive?]
+      end
+      @columns.each_with_index do |column, index|
+        next unless column&.repository_text_value? && column.enforce_unique?
+
+        fields << [column.id.to_s, index, column.unique_case_sensitive?]
+      end
+      fields
+    end
+
+    def uniqueness_key(value, case_sensitive)
+      key = try_decimal_to_string(value).to_s.strip
+      return if key.empty?
+
+      case_sensitive ? key : key.downcase
+    end
+
+    def in_file_duplicate?(field_key, value)
+      field = @in_file_duplicate_values[field_key]
+      return false if field.nil?
+
+      key = uniqueness_key(value, field[:case_sensitive])
+      key.present? && field[:values].include?(key)
+    end
+
+    def extract_unique_violation(errors, attribute, field_key)
+      return unless errors.of_kind?(attribute, :not_unique)
+
+      errors.delete(attribute, :not_unique)
+      @unique_violations << field_key
+    end
+
+    def formatted_cell_value(repository_cell)
+      return if repository_cell.nil? || repository_cell.to_destroy || repository_cell.value.nil?
+
+      repository_cell.value.formatted
     end
 
     def handle_nil_cell_value(repository_cell)

@@ -5,18 +5,21 @@ class RepositoryRowsController < ApplicationController
   include MyModulesHelper
   include StorageLocationsHelper
   include EquipmentBookingHelper
+  include RepositoryColumnsHelper
+  include RepositoryDatatableHelper
 
   before_action :load_repository, except: %i(show print rows_to_print print_zpl validate_label_template_columns)
   before_action :load_repository_or_snapshot, only: %i(show print rows_to_print print_zpl
                                                        validate_label_template_columns)
   before_action :load_repository_row, only: %i(show update assigned_task_list assigned_counters
-                                               active_reminder_repository_cells relationships equipment_booking_events)
+                                               active_reminder_repository_cells relationships equipment_booking_events
+                                               storage_locations assigned_modules)
   before_action :load_repository_rows, only: %i(print rows_to_print print_zpl validate_label_template_columns)
 
-  before_action :check_read_permissions, except: %i(create update delete_records
+  before_action :check_read_permissions, except: %i(create duplicate update delete_records
                                                     copy_records archive_records restore_records)
-  before_action :check_snapshotting_status, only: %i(create update delete_records copy_records)
-  before_action :check_create_permissions, only: :create
+  before_action :check_snapshotting_status, only: %i(create duplicate update delete_records copy_records)
+  before_action :check_create_permissions, only: %i(new create duplicate)
   before_action :check_delete_permissions, only: :delete_records
   before_action :check_manage_permissions, only: %i(update archive_records restore_records copy_records)
 
@@ -66,27 +69,53 @@ class RepositoryRowsController < ApplicationController
       end
 
       format.json do
-        @my_module = if params[:my_module_id].present?
-                       MyModule.repository_row_assignable_by_user(current_user).find_by(id: params[:my_module_id])
-                     end
+        @my_module = (MyModule.repository_row_assignable_by_user(current_user).find_by(id: params[:my_module_id]) if params[:my_module_id].present?)
         return render_403 if @my_module && !can_read_my_module?(@my_module)
 
         if @my_module
-          @my_module_assign_error = if !can_assign_my_module_repository_rows?(@my_module)
-                                      I18n.t('repository_row.modal_info.assign_to_task_error.no_access')
-                                    elsif @repository_row.my_modules.where(id: @my_module.id).any?
-                                      I18n.t('repository_row.modal_info.assign_to_task_error.already_assigned')
-                                    end
+          already_assigned = @repository_row.my_modules.where(id: @my_module.id).any?
+          @assign_to_current_task = {
+            url: my_module_repositories_path(@my_module.id),
+            disabled: !can_assign_my_module_repository_rows?(@my_module) || already_assigned
+          }
         end
 
-        @assigned_modules = @repository_row.my_modules.distinct
-        @viewable_modules = @assigned_modules.readable_by_user(current_user, current_user.teams)
-                                             .joins(:my_module_repository_rows)
-                                             .select('my_module_repository_rows.created_at, my_modules.*')
-                                             .order(my_module_repository_rows: { created_at: :desc })
-        @reminders_present = Repository.reminders_enabled?
+        @repository ||= Repository.new(id: @repository_row.repository_id)
+        @repository_row.repository = @repository
+
+        # matches index_ag's own `view_mode == 'archived' -> can_manage_repository_rows = false`:
+        # an archived row's custom columns/stock are read-only in the table, so they must be here too
+        editable_context = !@repository_row.snapshot? && !@repository_row.archived? &&
+                           @repository.is_a?(Repository) && !@repository.is_a?(SoftLockedRepository)
+
+        @row = Lists::RepositoryRowSerializer.new(
+          @repository_row,
+          scope: current_user,
+          scope_name: :current_user,
+          user: current_user,
+          can_manage_repository_rows: editable_context && can_manage_repository_rows?(@repository),
+          with_reminders: Repository.reminders_enabled?,
+          with_stock_management: @repository.has_stock_management?,
+          can_manage_stock: editable_context && can_manage_repository_stock?(@repository)
+        ).as_json.merge(id: @repository_row.id)
+
+        @column_defs = repository_columns_ordered_by_state(@repository, archived: @repository_row.archived?).map do |column|
+          RepositoryColumnSerializer.new(column).as_json.merge(id: column.id)
+        end
       end
     end
+  end
+
+  def new
+    if params[:row_to_duplicate_id].present?
+      row_to_duplicate = @repository.repository_rows.active.find_by(id: params[:row_to_duplicate_id])
+      return render_404 unless row_to_duplicate
+    end
+
+    render json: RepositoryRows::NewRowFormState.new(repository: @repository,
+                                                     user: current_user,
+                                                     can_manage_stock: can_manage_repository_stock?(@repository),
+                                                     row_to_duplicate: row_to_duplicate)
   end
 
   def assigned_counters
@@ -104,32 +133,22 @@ class RepositoryRowsController < ApplicationController
   end
 
   def create
+    stock_payload = stock_cell_payload
+    return render_403 if stock_payload && !can_manage_repository_stock?(@repository)
+
+    my_module = nil
+    if create_params[:my_module_id].present?
+      my_module = MyModule.readable_by_user(current_user, current_team).find_by(id: create_params[:my_module_id])
+      return render_403 unless my_module.present? && can_assign_my_module_repository_rows?(my_module)
+    end
+
     service = RepositoryRows::CreateRepositoryRowService
-              .call(repository: @repository, user: current_user, params: update_params)
+              .call(repository: @repository, user: current_user, params: create_params, my_module: my_module)
 
     if service.succeed?
       repository_row = service.repository_row
-      log_activity(:create_item_inventory, repository_row, { repository_row: repository_row.id,
-                                                             repository: @repository.id })
       repository_row.repository_cells.where(value_type: 'RepositoryTextValue').each do |repository_cell|
         record_annotation_notification(repository_row, repository_cell)
-      end
-
-      if update_params[:my_module_id].present?
-        my_module = MyModule.readable_by_user(current_user, current_team).find_by(id: update_params[:my_module_id])
-
-        return render_403 unless my_module.present? && can_read_my_module?(my_module)
-
-        ActiveRecord::Base.transaction do
-          service_assign = RepositoryRows::MyModuleAssignUnassignService.call(
-            my_module: my_module,
-            repository: @repository,
-            user: current_user,
-            params: { rows_to_assign: [repository_row.id] }
-          )
-
-          render json: service_assign.errors, status: :bad_request unless service_assign.succeed?
-        end
       end
 
       render json: repository_row,
@@ -145,6 +164,31 @@ class RepositoryRowsController < ApplicationController
     end
   end
 
+  def duplicate
+    row_to_duplicate = @repository.repository_rows.active.find_by(id: params[:id])
+    return render_404 unless row_to_duplicate
+
+    return render_403 if stock_cell_payload && !can_manage_repository_stock?(@repository)
+
+    service = RepositoryRows::DuplicateRepositoryRowService
+              .call(repository: @repository, source_row: row_to_duplicate, user: current_user, params: duplicate_params)
+    return render json: service.errors, status: :bad_request unless service.succeed?
+
+    repository_row = service.repository_row
+    repository_row.repository_cells.where(value_type: 'RepositoryTextValue').each do |repository_cell|
+      record_annotation_notification(repository_row, repository_cell)
+    end
+
+    render json: repository_row,
+           serializer: Lists::RepositoryRowSerializer,
+           user: current_user,
+           can_read_repository: can_read_repository?(@repository),
+           with_reminders: Repository.reminders_enabled?,
+           with_stock_management: @repository.has_stock_management?,
+           can_manage_stock: can_manage_repository_stock?(@repository),
+           can_manage_repository_rows: can_manage_repository_rows?(@repository)
+  end
+
   def validate_label_template_columns
     label_template = LabelTemplate.where(team_id: current_team.id).find(params[:label_template_id])
 
@@ -152,7 +196,7 @@ class RepositoryRowsController < ApplicationController
     if label_code[:error].empty?
       render json: { label_code: label_code[:label] }
     else
-      render json: { error: label_code[:error].first, label_code: label_code[:label] }, status: :unprocessable_entity
+      render json: { error: label_code[:error].first, label_code: label_code[:label] }, status: :unprocessable_content
     end
   end
 
@@ -235,29 +279,26 @@ class RepositoryRowsController < ApplicationController
   end
 
   def update
-    row_update = RepositoryRows::UpdateRepositoryRowService
-                 .call(repository_row: @repository_row, user: current_user, params: update_params)
-
-    if row_update.succeed?
-      if row_update.record_updated
+    @repository_row.with_lock do
+      @repository_row.name = update_params[:name] if update_params[:name].present?
+      if @repository_row.changed?
+        @repository_row.last_modified_by = current_user
+        @repository_row.save!
         log_activity(:edit_item_inventory, @repository_row, { repository_row: @repository_row.id,
                                                               repository: @repository.id })
-        @repository_row.repository_cells.where(value_type: 'RepositoryTextValue').each do |repository_cell|
-          record_annotation_notification(@repository_row, repository_cell)
-        end
       end
-
-      render json: @repository_row,
-             serializer: Lists::RepositoryRowSerializer,
-             user: current_user,
-             can_read_repository: can_read_repository?(@repository),
-             with_reminders: Repository.reminders_enabled?,
-             with_stock_management: @repository.has_stock_management?,
-             can_manage_stock: can_manage_repository_stock?(@repository),
-             can_manage_repository_rows: can_manage_repository_rows?(@repository)
-    else
-      render json: row_update.errors, status: :bad_request
     end
+
+    render json: @repository_row,
+           serializer: Lists::RepositoryRowSerializer,
+           user: current_user,
+           can_read_repository: can_read_repository?(@repository),
+           with_reminders: Repository.reminders_enabled?,
+           with_stock_management: @repository.has_stock_management?,
+           can_manage_stock: can_manage_repository_stock?(@repository),
+           can_manage_repository_rows: can_manage_repository_rows?(@repository)
+  rescue ActiveRecord::RecordInvalid => e
+    render json: { name: e.record.errors.messages_for(:name) }, status: :bad_request
   end
 
   def delete_records
@@ -292,6 +333,13 @@ class RepositoryRowsController < ApplicationController
   end
 
   def copy_records
+    rows = @repository.repository_rows.active.where(id: selected_rows_in_repo_params)
+    duplicate_error = RepositoryRows::DuplicateValidationService.new(@repository, rows).error
+    if duplicate_error
+      return render json: { flash: t("repositories.copy_records_disabled.#{duplicate_error}") },
+                    status: :unprocessable_content
+    end
+
     duplicate_service = RepositoryActions::DuplicateRows.new(
       current_user, @repository, selected_rows_in_repo_params
     )
@@ -309,7 +357,7 @@ class RepositoryRowsController < ApplicationController
         "#{link_to(t('projects.reports.new.save_PDF_to_inventory_modal.here'),
                    repository_path(@repository),
                    data: { 'no-turbolink' => true })}"
-      render json: { no_items: no_items_string }, status: :unprocessable_entity
+      render json: { no_items: no_items_string }, status: :unprocessable_content
     else
       render json: { results: load_available_rows }, status: :ok
     end
@@ -345,7 +393,7 @@ class RepositoryRowsController < ApplicationController
     if service.succeed?
       render json: { flash: t('repositories.archive_records.success_flash', repository: escape_input(@repository.name)) }
     else
-      render json: { error: service.error_message }, status: :unprocessable_entity
+      render json: { error: service.error_message }, status: :unprocessable_content
     end
   end
 
@@ -358,7 +406,7 @@ class RepositoryRowsController < ApplicationController
     if service.succeed?
       render json: { flash: t('repositories.restore_records.success_flash', repository: escape_input(@repository.name)) }
     else
-      render json: { error: service.error_message }, status: :unprocessable_entity
+      render json: { error: service.error_message }, status: :unprocessable_content
     end
   end
 
@@ -378,15 +426,54 @@ class RepositoryRowsController < ApplicationController
 
   def relationships
     render json: {
-      repository_row: RepositoryRowSerializer.new(@repository_row),
-      parents: @repository_row.parent_repository_rows.map { |r| RepositoryRowSerializer.new(r) },
-      children: @repository_row.child_repository_rows.map { |r| RepositoryRowSerializer.new(r) }
+      parents_count: @repository_row.parent_connections_count,
+      children_count: @repository_row.child_connections_count,
+      parents: serialize_connections(@repository_row.parent_connections.preload(parent: :repository)),
+      children: serialize_connections(@repository_row.child_connections.preload(child: :repository)),
+      row_connections: {
+        inventories_url: repository_row_connections_repositories_url,
+        inventory_items_url: repository_rows_repository_repository_row_repository_row_connections_path(@repository, @repository_row),
+        create_url: repository_repository_row_repository_row_connections_url(@repository, @repository_row)
+      }
+    }
+  end
+
+  def storage_locations
+    render json: {
+      locations: @repository_row.storage_locations.distinct.map do |storage_location|
+        readable = can_read_storage_location?(storage_location)
+
+        {
+          id: storage_location.id,
+          readable: readable,
+          name: readable ? storage_location.name : storage_location.code,
+          metadata: storage_location.metadata,
+          breadcrumbs: storage_location.breadcrumbs(readable: readable),
+          positions: readable ? storage_location.storage_location_repository_rows.where(repository_row: @repository_row) : []
+        }
+      end,
+      enabled: StorageLocation.storage_locations_enabled?,
+      placeholder: storage_locations_placeholder
+    }
+  end
+
+  def assigned_modules
+    my_modules = @repository_row.my_modules.distinct
+    viewable_my_modules = my_modules.readable_by_user(current_user, current_user.teams)
+                                    .joins(:my_module_repository_rows)
+                                    .select('my_module_repository_rows.created_at, my_modules.*')
+                                    .order(my_module_repository_rows: { created_at: :desc })
+
+    render json: {
+      total_assigned_size: my_modules.size,
+      viewable_modules: viewable_my_modules.map { |my_module| serialize_assigned_my_module_value(my_module) }
     }
   end
 
   private
 
   include StringUtility
+
   AvailableRepositoryRow = Struct.new(:id, :name, :has_file_attached)
 
   def load_repository
@@ -438,7 +525,7 @@ class RepositoryRowsController < ApplicationController
 
     render json: {
       flash: t('repositories.index.snapshot_provisioning_in_progress')
-    }, status: :unprocessable_entity
+    }, status: :unprocessable_content
   end
 
   def check_create_permissions
@@ -489,6 +576,17 @@ class RepositoryRowsController < ApplicationController
     params.permit(:q, :repository_id, :repository_column_id)
   end
 
+  def serialize_connections(connections)
+    connections.map do |connection|
+      RepositoryRowConnectionSerializer.new(
+        connection,
+        repository_row: @repository_row,
+        scope: current_user,
+        scope_name: :current_user
+      ).as_json
+    end
+  end
+
   def record_annotation_notification(record, cell, old_text = nil)
     smart_annotation_notification(
       old_text: old_text,
@@ -507,6 +605,7 @@ class RepositoryRowsController < ApplicationController
 
   def fetch_list_items(cell)
     return [] if cell.value_type != 'RepositoryListValue'
+
     RepositoryListItem.where(repository: @repository)
                       .where(repository_column: cell.repository_column)
                       .limit(Constants::SEARCH_LIMIT)
@@ -531,8 +630,23 @@ class RepositoryRowsController < ApplicationController
     collection
   end
 
-  def update_params
+  def create_params
     params.permit(:my_module_id, :is_output, repository_row: :name, repository_cells: {}).to_h
+  end
+
+  def update_params
+    params.require(:repository_row).permit(:name)
+  end
+
+  def duplicate_params
+    params.permit(repository_row: :name, repository_cells: {}).to_h
+  end
+
+  def stock_cell_payload
+    stock_column = @repository.repository_stock_column
+    return unless stock_column
+
+    create_params[:repository_cells]&.find { |column_id, value| column_id.to_i == stock_column.id && value.present? }&.last
   end
 
   def log_activity(type_of, repository_row, message_items = {})

@@ -11,6 +11,13 @@ class RepositoryCellsController < ApplicationController
 
   def update
     value = params[:value]
+    if RepositoryRows::MandatoryCellsValidator.call(repository: @repository,
+                                                    cells: { @repository_column.id => value },
+                                                    columns: [@repository_column]).any?
+      error = I18n.t('repositories.mandatory_column.missing_value', column: @repository_column.name)
+      return render json: { errors: [error] }, status: :unprocessable_content
+    end
+
     @cell = @repository_row.repository_cells.find_by(repository_column: @repository_column)
 
     ActiveRecord::Base.transaction do
@@ -40,6 +47,11 @@ class RepositoryCellsController < ApplicationController
 
     render json: response_json
   rescue ActiveRecord::RecordInvalid => e
+    if e.record.is_a?(RepositoryTextValue) && e.record.not_unique_error?
+      return render json: { errors: e.record.errors.messages_for(:data), not_unique: true },
+                    status: :unprocessable_content
+    end
+
     render json: { errors: e.record.errors.full_messages }, status: :unprocessable_content
   end
 
