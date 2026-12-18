@@ -287,10 +287,11 @@ describe CalendarEventsController, type: :controller do
       expect(response).to have_http_status(:unprocessable_entity)
     end
 
-    it 'logs a single creation activity for the whole series' do
+    it 'logs a single recurring creation activity for the whole series' do
       expect do
         post :create, params: params.merge(frequency: 'DAILY'), format: :json
-      end.to change { Activity.where(type_of: :calendar_event_created).count }.by(1)
+      end.to change { Activity.where(type_of: :create_recurring_booking_event).count }.by(1)
+      expect(Activity.where(type_of: :calendar_event_created)).to be_empty
     end
   end
 
@@ -332,6 +333,14 @@ describe CalendarEventsController, type: :controller do
             .to_json
         )['data']
       )
+    end
+
+    it 'logs single event activities' do
+      other_user = create :user
+      put :update, params: params.merge(name: 'Renamed', user_ids: [other_user.id]), as: :json
+
+      expect(Activity.where(subject_type: 'RepositoryRow').order(:id).pluck(:type_of))
+        .to eq %w(calendar_event_updated calendar_event_participant_created)
     end
 
     it 'incorrect id' do
@@ -599,6 +608,59 @@ describe CalendarEventsController, type: :controller do
         end
       end
     end
+
+    describe 'activities' do
+      let(:kept_user) { create :user }
+      let(:removed_user) { create :user }
+      let(:added_users) { create_list :user, 2 }
+
+      before { series.update!(user_ids: [kept_user.id, removed_user.id]) }
+
+      def activity_types
+        Activity.where(subject_type: 'RepositoryRow').order(:id).pluck(:type_of)
+      end
+
+      {
+        'this' => %w(update_booking_event_occurrence add_user_to_booking_event_occurrence
+                     remove_user_from_booking_event_occurrence delete_booking_event_occurrence),
+        'following' => %w(update_following_booking_events add_user_to_following_booking_events
+                          remove_user_from_following_booking_events delete_following_booking_events),
+        'all' => %w(update_booking_event_series add_user_to_booking_event_series
+                    remove_user_from_booking_event_series delete_booking_event_series)
+      }.each do |scope, (updated, added, removed, deleted)|
+        it "logs one activity per changed user with scope #{scope}" do
+          put :update, params: update_params.merge(scope: scope,
+                                                   user_ids: [kept_user.id, *added_users.map(&:id)]),
+                       as: :json
+
+          expect(response).to have_http_status(:success)
+          expect(activity_types).to eq [updated, added, added, removed]
+          expect(Activity.where(type_of: added).map { |a| a.message_items['user_target']['id'].to_i })
+            .to match_array(added_users.map(&:id))
+          expect(Activity.find_by(type_of: removed).message_items['user_target']['id'].to_i)
+            .to eq removed_user.id
+        end
+
+        it "logs a scoped deletion activity with scope #{scope}" do
+          delete :destroy, params: { id: series.id, scope: scope, occurrence_start_at: occurrence.iso8601 },
+                           format: :json
+
+          expect(response).to have_http_status(:success)
+          expect(activity_types).to eq [deleted]
+        end
+      end
+
+      it 'logs this and following when updating following from the first occurrence' do
+        put :update, params: update_params.merge(scope: 'following', occurrence_start_at: start.iso8601,
+                                                 start_datetime: (start + 1.hour).iso8601,
+                                                 end_datetime: (start + 2.hours).iso8601,
+                                                 user_ids: [kept_user.id, removed_user.id]),
+                     as: :json
+
+        expect(response).to have_http_status(:success)
+        expect(activity_types).to eq %w(update_following_booking_events)
+      end
+    end
   end
 
   describe 'overlap checks' do
@@ -767,6 +829,12 @@ describe CalendarEventsController, type: :controller do
     it 'destroys' do
       expect { action }.to change(CalendarEvent, :count).by(-1)
       expect(response).to have_http_status(:success)
+    end
+
+    it 'logs a single event deletion activity' do
+      action
+
+      expect(Activity.where(subject_type: 'RepositoryRow').pluck(:type_of)).to eq %w(calendar_event_deleted)
     end
 
     it 'incorrect id' do

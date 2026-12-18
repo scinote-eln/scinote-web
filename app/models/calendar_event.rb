@@ -8,6 +8,29 @@ class CalendarEvent < ApplicationRecord
   # Columns that belong to one record and are never copied to an exception or a split-off series
   UNCOPIED_ATTRIBUTES = %w(id created_at updated_at recurring_event_id original_start_at
                            cancelled reminder_sent last_reminded_occurrence_at).freeze
+  # Activity types logged when a series is changed with the this / following / all scope
+  SCOPED_ACTIVITY_TYPES = {
+    update: {
+      'this' => :update_booking_event_occurrence,
+      'following' => :update_following_booking_events,
+      'all' => :update_booking_event_series
+    },
+    delete: {
+      'this' => :delete_booking_event_occurrence,
+      'following' => :delete_following_booking_events,
+      'all' => :delete_booking_event_series
+    },
+    add_user: {
+      'this' => :add_user_to_booking_event_occurrence,
+      'following' => :add_user_to_following_booking_events,
+      'all' => :add_user_to_booking_event_series
+    },
+    remove_user: {
+      'this' => :remove_user_from_booking_event_occurrence,
+      'following' => :remove_user_from_following_booking_events,
+      'all' => :remove_user_from_booking_event_series
+    }
+  }.freeze
 
   # Start of the single occurrence this instance stands for when a series is expanded for the calendar
   attr_accessor :occurrence_start
@@ -68,6 +91,10 @@ class CalendarEvent < ApplicationRecord
   scope :assigned_users_filter, ->(user_ids) { where(id: CalendarEventParticipant.where(user_id: user_ids).select(:calendar_event_id)) }
   scope :active, -> { where(cancelled: false) }
   scope :event_sub_type_filter, ->(sub_types) { where(event_sub_type: sub_types) }
+
+  def self.scoped_activity_type(action, scope, single_event_type)
+    SCOPED_ACTIVITY_TYPES.dig(action, scope) || single_event_type
+  end
 
   def subjects
     calendar_event_subjects.map(&:subject)

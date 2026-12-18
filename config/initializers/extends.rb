@@ -758,7 +758,20 @@ class Extends
     protocol_step_asset_title_changed: 527,
     result_asset_title_changed: 528,
     result_template_asset_title_changed: 529,
-    item_asset_title_changed: 530
+    item_asset_title_changed: 530,
+    create_recurring_booking_event: 531,
+    update_booking_event_occurrence: 532,
+    update_following_booking_events: 533,
+    update_booking_event_series: 534,
+    delete_booking_event_occurrence: 535,
+    delete_following_booking_events: 536,
+    delete_booking_event_series: 537,
+    add_user_to_booking_event_occurrence: 538,
+    add_user_to_following_booking_events: 539,
+    add_user_to_booking_event_series: 540,
+    remove_user_from_booking_event_occurrence: 541,
+    remove_user_from_following_booking_events: 542,
+    remove_user_from_booking_event_series: 543
   }
 
   ACTIVITY_GROUPS = {
@@ -772,7 +785,7 @@ class Extends
     experiment: [*27..31, 57, 141, 165, *363..369, 393, 407, 410],
     reports: [48, 50, 49, 163, 164],
     inventories: [70, 71, 105, 144, 145, 72, 73, 74, 102, 142, 143, 75, 76, 77,
-                  78, 96, 107, 113, 114, *133..136, 180, 181, 182, *292..298, 308, 329, *397..405, *493..497, 530],
+                  78, 96, 107, 113, 114, *133..136, 180, 181, 182, *292..298, 308, 329, *397..405, *493..497, *530..543],
     protocol_repository: [80, 103, 89, 87, 79, 90, 91, 88, 85, 86, 84, 81, 82,
                           83, 101, 112, 123, 125, 117, 119, 129, 131, 187, 186,
                           190, 191, *204..215, 220, 223, 227, 228, 229, *230..235,
