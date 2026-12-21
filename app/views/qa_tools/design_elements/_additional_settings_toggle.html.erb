@@ -1,0 +1,61 @@
+<% scope = 'qa_tools.design_elements.additional_settings_toggle' %>
+
+<div class="mb-8">
+  <div id="additional-settings-toggle-demo" class="flex max-w-[768px] flex-col gap-6">
+    <div class="flex flex-col gap-3">
+      <div class="text-xs text-sn-grey-700"><%= t("#{scope}.off") %></div>
+      <additional-settings-toggle v-model="off" title="<%= t("#{scope}.title") %>">
+        <div class="flex h-12 items-center justify-center rounded border border-dashed border-sn-grey text-xs text-sn-grey-700"><%= t("#{scope}.stack") %></div>
+      </additional-settings-toggle>
+    </div>
+
+    <div class="flex flex-col gap-3">
+      <div class="text-xs text-sn-grey-700"><%= t("#{scope}.on") %></div>
+      <additional-settings-toggle v-model="on" title="<%= t("#{scope}.title") %>">
+        <div class="flex h-12 items-center justify-center rounded border border-dashed border-sn-grey text-xs text-sn-grey-700"><%= t("#{scope}.stack") %></div>
+      </additional-settings-toggle>
+    </div>
+
+    <div class="flex flex-col gap-3">
+      <div class="text-xs text-sn-grey-700"><%= t("#{scope}.populated") %></div>
+      <additional-settings-toggle v-model="unique" title="<%= t("#{scope}.unique.title") %>">
+        <% %w(case_sensitive case_insensitive).each do |mode| %>
+          <div class="flex items-center gap-3">
+            <div class="sci-radio-container">
+              <input type="radio" id="additional-settings-toggle-<%= mode %>" name="additional_settings_toggle_unique_mode" class="sci-radio"
+                     value="<%= mode %>" v-model="uniqueMode" data-e2e="e2e-RB-additionalSettingsToggle-<%= mode.camelize(:lower) %>">
+              <span class="sci-radio-label"></span>
+            </div>
+            <label for="additional-settings-toggle-<%= mode %>" class="sci-label"><%= t("#{scope}.unique.#{mode}") %></label>
+          </div>
+        <% end %>
+      </additional-settings-toggle>
+    </div>
+  </div>
+
+  <% usage = [
+    %(<AdditionalSettingsToggle v-model="uniqueEntries" :title="i18n.t('...title')">),
+    %(  <!-- the additional settings: any content, shown only while the switch is on -->),
+    %(  <div class="flex items-center gap-3">),
+    %(    <div class="sci-radio-container">),
+    %(      <input type="radio" id="mode-a" class="sci-radio" value="a" v-model="mode">),
+    %(      <span class="sci-radio-label"></span>),
+    %(    </div>),
+    %(    <label for="mode-a" class="sci-label">Option A</label>),
+    %(  </div>),
+    %(  <!-- more rows -->),
+    %(</AdditionalSettingsToggle>)
+  ].join("\n") %>
+  <div class="mt-6 flex max-w-[768px] flex-col gap-2">
+    <h3 class="m-0"><%= t("#{scope}.usage_title") %></h3>
+    <p class="m-0"><%= t("#{scope}.usage_text") %></p>
+    <pre class="m-0 overflow-x-auto rounded bg-sn-super-light-grey p-4 text-xs"><code><%= usage %></code></pre>
+    <ul class="m-0 flex flex-col gap-1 pl-5 text-sm">
+      <li><%= t("#{scope}.usage_model") %></li>
+      <li><%= t("#{scope}.usage_title_prop") %></li>
+      <li><%= t("#{scope}.usage_owner") %></li>
+    </ul>
+  </div>
+</div>
+
+<%= javascript_include_tag 'vue_design_system_additional_settings_toggle' %>

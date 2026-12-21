@@ -20,6 +20,7 @@ module QaTools
         { name: 'Checkbox', kind: 'CSS', code: '.sci-checkbox', partial: 'checkbox' },
         { name: 'Radio', kind: 'CSS', code: '.sci-radio', partial: 'radio' },
         { name: 'Toggle', kind: 'CSS', code: '.sci-toggle-checkbox', partial: 'toggle' },
+        { name: 'Additional settings toggle', kind: 'Vue', code: 'additional_settings_toggle.vue', partial: 'additional_settings_toggle' },
         { name: 'Input field', kind: 'Vue', code: 'input_field.vue', partial: 'inputs' },
         { name: 'Title field', kind: 'Vue', code: 'input_title_field.vue', partial: 'input_title' },
         { name: 'Select', kind: 'Vue', code: 'select_dropdown.vue', partial: 'select' },
