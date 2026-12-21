@@ -17,6 +17,7 @@ class FormResponse < ApplicationRecord
   belongs_to :parent, polymorphic: true, inverse_of: :form_responses
 
   has_one :step_orderable_element, as: :orderable, dependent: :destroy
+  has_one :result_orderable_element, as: :orderable, inverse_of: :orderable, dependent: :destroy
 
   enum :status, { pending: 0, submitted: 1, locked: 2 }, prefix: true
 
@@ -41,6 +42,12 @@ class FormResponse < ApplicationRecord
     return step_orderable_element&.step if step_orderable_element.present?
 
     parent if parent.is_a?(Step)
+  end
+
+  def result
+    return result_orderable_element&.result if result_orderable_element.present?
+
+    parent if parent.is_a?(ResultBase)
   end
 
   def create_value!(created_by, form_field, value, not_applicable: false)
@@ -90,11 +97,12 @@ class FormResponse < ApplicationRecord
         form_field_value.dup.update!(form_response: new_form_response, created_by: user)
       end
 
-      # if attached to step, reattach new form response
+      # if attached to step or result, reattach new form response
 
       discard
 
-      self&.step_orderable_element&.update!(orderable: new_form_response)
+      step_orderable_element&.update!(orderable: new_form_response)
+      result_orderable_element&.update!(orderable: new_form_response)
 
       if parent.is_a?(Step)
         protocol = parent.protocol
@@ -121,7 +129,8 @@ class FormResponse < ApplicationRecord
         locked: (skip_lock ? false : locked)
       )
 
-      parent.step_orderable_elements.create!(
+      orderable_elements = parent.is_a?(ResultBase) ? parent.result_orderable_elements : parent.step_orderable_elements
+      orderable_elements.create!(
         position: position || parent.next_element_position,
         orderable: new_form_response
       )
@@ -138,12 +147,19 @@ class FormResponse < ApplicationRecord
   end
 
   def manage_orderable_element_on_archive
-    return unless parent.is_a? Step
-
-    if archived?
-      step_orderable_element&.destroy
-    elsif step_orderable_element.blank?
-      create_step_orderable_element!(step: step, position: step.next_element_position)
+    case parent
+    when Step
+      if archived?
+        step_orderable_element&.destroy
+      elsif step_orderable_element.blank?
+        create_step_orderable_element!(step: step, position: step.next_element_position)
+      end
+    when ResultBase
+      if archived?
+        result_orderable_element&.destroy
+      elsif result_orderable_element.blank?
+        create_result_orderable_element!(result: result, position: result.next_element_position)
+      end
     end
   end
 end

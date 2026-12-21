@@ -425,9 +425,9 @@ class RepositoryRowsController < ApplicationController
 
   def check_read_permissions
     if @form_repository_rows_field_value
-      render_403 unless can_read_my_module?(
-        @form_repository_rows_field_value.form_response.step.protocol.my_module
-      )
+      form_response = @form_repository_rows_field_value.form_response
+      my_module = form_response.step&.protocol&.my_module || form_response.result.my_module
+      render_403 unless can_read_my_module?(my_module)
     else
       render_403 unless can_read_repository?(@repository)
     end

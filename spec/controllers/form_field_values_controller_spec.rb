@@ -97,5 +97,69 @@ describe FormFieldValuesController, type: :controller do
         expect { action }.to raise_error(ActionController::ParameterMissing)
       end
     end
+
+    context 'when the form is in a task result' do
+      let!(:result) { create :result, my_module: my_module, user: user, name: 'Analysis result' }
+      let!(:form_response) do
+        create(:form_response, form: form, created_by: user, parent: result, step_orderable_element: nil)
+      end
+      let!(:form_field) do
+        create(:form_field, form: form, created_by: user, name: 'Observations', data: { type: 'TextField' })
+      end
+
+      before do
+        create :result_orderable_element, result: result, orderable: form_response, position: 0
+        user.update!(current_team_id: team.id)
+      end
+
+      it 'creates the value without logging the step form field activity' do
+        expect { action }.not_to change(Activity, :count)
+        expect(response).to have_http_status(:success)
+
+        value = form_response.form_field_values.latest.find_by(form_field: form_field)
+        expect(value).to be_a FormTextFieldValue
+        expect(value.text).to eq 'Test value'
+        expect(value.submitted_by).to eq user
+        expect(response.parsed_body.dig('data', 'attributes', 'value')).to eq 'Test value'
+      end
+
+      it 'is forbidden when the result is archived' do
+        result.archive!(user)
+        expect { action }.not_to change(FormFieldValue, :count)
+        expect(response).to have_http_status(:forbidden)
+      end
+
+      context 'when the text mentions a user' do
+        let(:mentioned_user) { create :user }
+        let(:params) do
+          {
+            form_response_id: form_response.id,
+            form_field_value: {
+              form_field_id: form_field.id,
+              value: "Checked by [@Mentioned user~#{mentioned_user.id.base62_encode}]",
+              not_applicable: false
+            }
+          }
+        end
+
+        it 'notifies the mentioned user with a title naming the result' do
+          allow(GeneralNotification).to receive(:send_notifications)
+          action
+          expect(response).to have_http_status(:success)
+          expect(GeneralNotification).to have_received(:send_notifications).with(
+            hash_including(
+              type: :smart_annotation_added,
+              title: I18n.t('notifications.form_field_value_result_title',
+                            user: user.full_name,
+                            field: 'Observations',
+                            result: 'Analysis result'),
+              subject_id: form_response.id,
+              subject_class: 'FormResponse',
+              user_id: mentioned_user.id
+            )
+          )
+        end
+      end
+    end
   end
 end

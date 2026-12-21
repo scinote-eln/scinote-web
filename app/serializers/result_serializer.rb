@@ -18,6 +18,8 @@ class ResultSerializer < ResultBaseSerializer
         ResultTableSerializer.new(element, scope: { user: @instance_options[:user] }).as_json
       when ResultText
         ResultTextSerializer.new(element, scope: { user: @instance_options[:user] }).as_json
+      when FormResponse
+        ResultFormResponseSerializer.new(element, scope: { user: @instance_options[:user] }).as_json
       end
     end
   end
@@ -96,6 +98,8 @@ class ResultSerializer < ResultBaseSerializer
         url_list[:pin_url] = pin_my_module_result_path(object.my_module, object)
       end
     end
+
+    url_list[:create_form_response_url] = result_form_responses_path(object) if Form.forms_enabled? && can_create_result_form_responses?(object)
 
     url_list[:archive_url] = archive_my_module_result_path(object.my_module, object) if can_archive_result?(object)
     url_list[:restore_url] = restore_my_module_result_path(object.my_module, object) if can_restore_result?(object)

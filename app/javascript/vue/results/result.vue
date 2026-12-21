@@ -65,6 +65,7 @@
             @create:table="(...args) => this.createElement('table', ...args)"
             @create:checklist="createElement('checklist')"
             @create:text="createElement('text')"
+            @create:form="openFormSelectModal = true"
             @create:file="openLoadFromComputer"
             @create:wopi_file="openWopiFileModal"
             @create:ove_file="openOVEditor"
@@ -255,6 +256,7 @@
           @create:custom_well_plate="openCustomWellPlateModal"
           @create:table="(...args) => this.createElement('table', ...args)"
           @create:text="createElement('text')"
+          @create:form="openFormSelectModal = true"
           @create:file="openLoadFromComputer"
           @create:wopi_file="openWopiFileModal"
           @create:ove_file="openOVEditor"
@@ -274,6 +276,11 @@
             @close="openLinkStepsModal = false"
           />
           <archiveResultModal v-if="confirmingArchive" @confirm="archiveResult" @close="closeArchiveModal"/>
+          <SelectFormModal
+            v-if="openFormSelectModal"
+            @close="openFormSelectModal = false"
+            @submit="createElement('form_response', null, null, $event); openFormSelectModal = false"
+          />
         </Teleport>
       </div>
     </div>
@@ -285,6 +292,7 @@ import axios from '../../packs/custom_axios.js';
 import ReorderableItemsModal from '../shared/reorderable_items_modal.vue';
 import Table from '../shared/content/table.vue';
 import ResultText from '../shared/content/text.vue';
+import FormResponse from '../shared/content/form_response.vue';
 import Attachments from '../shared/content/attachments.vue';
 import InlineEdit from '../shared/inline_edit.vue';
 import MenuDropdown from '../shared/menu_dropdown.vue';
@@ -293,6 +301,7 @@ import LinkStepsModal from './modals/link_steps.vue'
 import ContentToolbar from '../shared/content/content_toolbar';
 import ManageItemsModal from '../shared/manage_items_modal.vue'
 import CustomWellPlateModal from '../shared/content/modal/custom_well_plate_modal.vue'
+import SelectFormModal from '../shared/content/modal/form_select.vue';
 import archiveResultModal from './modals/archive_result.vue';
 import deleteResultModal from './delete_result.vue';
 import EditingTag from '../shared/snippets/editing_tag.vue';
@@ -324,6 +333,7 @@ export default {
       dragingFile: false,
       confirmingArchive: false,
       customWellPlate: false,
+      openFormSelectModal: false,
       openLinkStepsModal: false,
       wellPlateOptions: [
         {
@@ -375,12 +385,14 @@ export default {
     ReorderableItemsModal,
     Table,
     ResultText,
+    FormResponse,
     Attachments,
     InlineEdit,
     MenuDropdown,
     StorageUsage,
     ContentToolbar,
     CustomWellPlateModal,
+    SelectFormModal,
     LinkStepsModal,
     GeneralDropdown,
     archiveResultModal,
@@ -463,6 +475,15 @@ export default {
           submenu: this.wellPlateOptions,
           position: 'left',
           data_e2e: `e2e-DO-task-result${this.result.id}-insertMenu-wellPlate`
+        }]);
+      }
+
+      if (this.urls.create_form_response_url) {
+        menu = menu.concat([{
+          text: this.i18n.t('protocols.steps.insert.form'),
+          icon: 'sn-icon sn-icon-forms',
+          emit: 'create:form',
+          data_e2e: `e2e-DO-task-result${this.result.id}-insertMenu-form`
         }]);
       }
 
@@ -587,11 +608,11 @@ export default {
         this.attachments[index] = attachment;
       }
     },
-    createElement(elementType, tableDimensions = null, name = '') {
+    createElement(elementType, tableDimensions = null, name = '', formId = null) {
       let plateTemplate = tableDimensions != null;
       tableDimensions ||= [5, 8];
 
-      axios.post(this.urls[`create_${elementType}_url`], { tableDimensions, plateTemplate, name }).then((response) => {
+      axios.post(this.urls[`create_${elementType}_url`], { tableDimensions, plateTemplate, name, form_id: formId }).then((response) => {
         const result = response.data;
         result.isNew = true;
         this.elements.push(result);

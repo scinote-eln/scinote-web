@@ -151,6 +151,39 @@ describe ProtocolsExporterV2 do
         expect(xml_result.at_xpath('.//elnTable/name').text).to eq 'RTab'
       end
 
+      context 'with a form' do
+        let!(:result_form_response) do
+          create :form_response, form: form, created_by: user, parent: result_template,
+                                 step_orderable_element: nil, locked: true
+        end
+
+        before do
+          result_template.result_orderable_elements.create!(position: 2, orderable: result_form_response)
+        end
+
+        it 'exports the form as a FormResponse result element with its lock flag' do
+          xml_result = parse(call(:generate_protocol_xml, protocol)).at_xpath('//resultTemplates/resultTemplate')
+          form_el = xml_result.at_xpath("resultElements/resultElement[@type='FormResponse']")
+
+          expect(xml_result.xpath('resultElements/resultElement').pluck('type'))
+            .to match_array %w(ResultText ResultTable FormResponse)
+          expect(form_el['guid']).to eq call(:get_guid, result_form_response.id)
+          expect(form_el['position']).to eq '2'
+          expect(form_el['locked']).to eq 'true'
+          expect(form_el.at_xpath('form')['id']).to eq form.id.to_s
+          expect(form_el.at_xpath('form')['guid']).to eq call(:get_guid, form.id)
+        end
+
+        it 'exports an unlocked form with locked="false"' do
+          result_form_response.update!(locked: false)
+
+          form_el = parse(call(:generate_protocol_xml, protocol))
+                    .at_xpath("//resultTemplate/resultElements/resultElement[@type='FormResponse']")
+
+          expect(form_el['locked']).to eq 'false'
+        end
+      end
+
       it 'exports task results for protocols in a task' do
         my_module = create :my_module, created_by: user
         task_protocol = my_module.protocol

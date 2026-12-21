@@ -23,6 +23,7 @@ class ResultBase < ApplicationRecord
   has_many :result_tables, inverse_of: :result, dependent: :destroy
   has_many :tables, through: :result_tables, dependent: :destroy
   has_many :result_texts, inverse_of: :result, dependent: :destroy
+  has_many :form_responses, as: :parent, inverse_of: :parent, dependent: :destroy
   has_many :step_results, dependent: :destroy, inverse_of: :result
   has_many :steps, through: :step_results
 
@@ -38,13 +39,14 @@ class ResultBase < ApplicationRecord
   end
 
   def active_elements
-    result_texts.active + tables.active
+    result_texts.active + tables.active + form_responses.active
   end
 
   def active_elements_ordered
     (
       result_texts.joins(:result_orderable_element).active.select('result_texts.*, result_orderable_elements.position as position') +
-      tables.joins(result_table: :result_orderable_element).active.select('tables.*, result_orderable_elements.position as position')
+      tables.joins(result_table: :result_orderable_element).active.select('tables.*, result_orderable_elements.position as position') +
+      form_responses.joins(:result_orderable_element).active.select('form_responses.*, result_orderable_elements.position as position')
     ).sort_by(&:position)
   end
 
@@ -80,6 +82,11 @@ class ResultBase < ApplicationRecord
       # Copy tables
       tables.active.each do |table|
         duplicate_table(new_result, user, table)
+      end
+
+      # Copy form responses
+      form_responses.active.each do |form_response|
+        form_response.duplicate(new_result, user, form_response.result_orderable_element.position)
       end
 
       ResultBase.delay(queue: :assets).deep_clone_assets(assets_to_clone)
@@ -140,7 +147,7 @@ class ResultBase < ApplicationRecord
   end
 
   def all_elements
-    result_texts + tables
+    result_texts + tables + form_responses
   end
 
   private

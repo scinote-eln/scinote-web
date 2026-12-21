@@ -72,6 +72,8 @@ class ResultBaseController < ApplicationController
         ResultTableSerializer.new(element, scope: { user: current_user }).as_json
       when ResultText
         ResultTextSerializer.new(element, scope: { user: current_user }).as_json
+      when FormResponse
+        ResultFormResponseSerializer.new(element, scope: { user: current_user }).as_json
       end
     end
 

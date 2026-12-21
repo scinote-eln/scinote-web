@@ -50,6 +50,8 @@
         <%= render partial: "shareable_links/my_modules/step_elements/text", locals: { element: element.orderable } %>
       <% elsif element.orderable_type == 'ResultTable'%>
         <%= render partial: "shareable_links/my_modules/step_elements/table", locals: { element: element.orderable.table } %>
+      <% elsif element.orderable_type == 'FormResponse' %>
+        <%= render partial: "shareable_links/my_modules/step_elements/form_response", locals: { element: element.orderable } %>
       <% end %>
     <% end %>
     <% if result.assets.active.present? %>

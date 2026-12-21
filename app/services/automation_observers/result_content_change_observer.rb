@@ -11,6 +11,8 @@ module AutomationObservers
       ResultOrderableElement: %w(result_id position archived),
       'ActiveStorage::Blob': %w(filename checksum),
       Comment: %w(message),
+      FormFieldValue: %w(not_applicable datetime datetime_to number number_to unit text selection flag data latest),
+      FormResponse: %w(status discarded_at),
       Asset: %w(archived)
     }.freeze
 
@@ -30,6 +32,8 @@ module AutomationObservers
                  record.result
                elsif element.respond_to?(:result_asset)
                  element.result_asset&.result
+               elsif element.is_a?(FormFieldValue)
+                 element.form_response.result
                elsif element.respond_to?(:result)
                  element.result
                end
