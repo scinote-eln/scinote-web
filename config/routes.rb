@@ -170,6 +170,7 @@ Rails.application.routes.draw do
           member do
             get :members
             get :data_integrity
+            get :inventory_settings_repositories
           end
 
           collection do
@@ -954,16 +955,22 @@ Rails.application.routes.draw do
           get :index_new
           get :describe_all
         end
+        member do
+          put :update_mandatory
+        end
       end
       resources :repository_table_filters, only: %i(index show create update destroy)
-      resources :repository_rows, only: %i(create show update) do
+      resources :repository_rows, only: %i(new create show update) do
         member do
+          post :duplicate
           get :relationships
           get :assigned_task_list
           get :active_reminder_repository_cells
           put :update_cell
           get :assigned_counters
           get :equipment_booking_events
+          get :storage_locations
+          get :assigned_modules
         end
 
         collection do
@@ -1005,6 +1012,11 @@ Rails.application.routes.draw do
         post 'parse_sheet', defaults: { format: 'json' }
         post 'import_records'
         post :export_repository_stock_items
+        put :update_table_state
+        put :update_unique_item_names
+        get :duplicates_scan_status
+        post :export_duplicates
+        post :dismiss_duplicates_banner
       end
       namespace :repository_columns do
         resources :text_columns, only: %i(create update)
@@ -1046,6 +1058,11 @@ Rails.application.routes.draw do
     end
 
     resources :connected_devices, controller: 'users/connected_devices', only: %i(destroy)
+    resources :sessions_management, controller: 'users/sessions_management', only: %i(index destroy) do
+      collection do
+        delete :destroy_others
+      end
+    end
 
     resources :storage_locations, only: %i(index create destroy update show) do
       collection do
@@ -1370,6 +1387,7 @@ Rails.application.routes.draw do
         collection do
           get :test_select
           get :test_table
+          post :actions_toolbar
         end
       end
       resources  :activity_statistics, only: %i(index) do

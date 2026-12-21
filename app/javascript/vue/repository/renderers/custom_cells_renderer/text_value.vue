@@ -1,5 +1,5 @@
 <template>
-  <div >
+  <div :title="mandatoryErrorTitle">
     <div class="group relative flex items-center group-hover:marker text-xs h-full w-full leading-[unset]">
       <div ref="descripitonBox" class="flex gap-1 w-full items-center text-sm leading-[unset] [&_.sa-type]:leading-[0]">
         <template v-if="hasValue">
@@ -14,26 +14,40 @@
             {{ textValue }}
           </span>
           <div v-if="canManage"
-               class="tw-hidden group-hover:block shrink-0 cursor-pointer"
+               class="shrink-0 cursor-pointer"
+               :class="{ 'tw-hidden group-hover:block': !params.inSidebar }"
                :title="i18n.t('general.edit')"
-               @click.stop="showTextCellModal">
+               :role="params.inSidebar ? 'button' : null"
+               :tabindex="params.inSidebar ? 0 : null"
+               @click.stop="showTextCellModal"
+               @keydown.enter.prevent.stop="showTextCellModal"
+               @keydown.space.prevent.stop="showTextCellModal">
             <i class="sn-icon sn-icon-edit"></i>
           </div>
         </template>
         <template v-else-if="canManage">
-          <span @click.stop="showTextCellModal" class="text-sn-grey cursor-pointer shrink-0 inline-block text-sm leading-[unset]">
+          <span @click.stop="showTextCellModal"
+                class="text-sn-grey cursor-pointer shrink-0 inline-block text-sm leading-[unset]"
+                :class="addTextClass">
             {{ i18n.t('repositories.table.text.add_text') }}
           </span>
         </template>
       </div>
+      <MandatoryError :show="params.inSidebar && showError" />
     </div>
   </div>
 </template>
 
 <script>
+import MandatoryError from './shared/mandatory_error.vue';
+import mandatoryCellMixin from './mixins/mandatory_cell.js';
 
 export default {
   name: 'TextCellRenderer',
+  mixins: [mandatoryCellMixin],
+  components: {
+    MandatoryError
+  },
   props: {
     params: {
       required: true
@@ -52,6 +66,17 @@ export default {
     sanitizedTextValue() {
       return this.params?.value?.value?.view_sanitized || '';
     },
+    isEmpty() {
+      return this.textValue.trim() === '';
+    },
+    addTextClass() {
+      if (!this.showError) return null;
+
+      return [
+        'border border-solid !border-sn-delete-red rounded',
+        this.params.inSidebar ? 'px-3 py-2' : 'h-10 flex items-center px-1'
+      ];
+    },
     canManage() {
       return this.params?.data?.permissions?.manage || false;
     }
@@ -63,6 +88,7 @@ export default {
         return;
       }
 
+      this.touch();
       this.params.dtComponent.$emit('showTextCell', null, [this.params.data], this.params.colDef);
     }
   }

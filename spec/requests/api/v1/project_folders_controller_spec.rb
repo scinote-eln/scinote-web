@@ -111,6 +111,31 @@ RSpec.describe 'Api::V1::ProjectFoldersController', type: :request do
         end
       end
     end
+
+    context 'when user is not allowed to create project_folders' do
+      let(:other_user) { create :user }
+      let(:valid_headers) { { Authorization: "Bearer #{generate_token(other_user.id)}" } }
+
+      before do
+        create :user_assignment, user: other_user, assignable: team, user_role: user_role, assigned_by: user
+      end
+
+      %i(viewer normal_user).each do |role|
+        context "when user is a #{role}" do
+          let(:user_role) do
+            UserRole.find_by(name: I18n.t("user_roles.predefined.#{role}")) || create(:"#{role}_role")
+          end
+
+          it 'renders 403 and does not create project_folder' do
+            expect { action }.not_to(change { ProjectFolder.count })
+
+            expect(response).to have_http_status(403)
+            expect(response.parsed_body['errors'].first['detail'])
+              .to eq I18n.t('api.core.errors.create_permission.detail', model: 'project_folder')
+          end
+        end
+      end
+    end
   end
 
   describe 'PATCH update' do
@@ -199,6 +224,31 @@ RSpec.describe 'Api::V1::ProjectFoldersController', type: :request do
 
           expect(response).to have_http_status(400)
           expect(JSON.parse(response.body)['errors'].first['title']).to be_eql 'Object ID mismatch'
+        end
+      end
+    end
+
+    context 'when user is not allowed to manage project_folders' do
+      let(:other_user) { create :user }
+      let(:valid_headers) { { Authorization: "Bearer #{generate_token(other_user.id)}" } }
+
+      before do
+        create :user_assignment, user: other_user, assignable: team, user_role: user_role, assigned_by: user
+      end
+
+      %i(viewer normal_user).each do |role|
+        context "when user is a #{role}" do
+          let(:user_role) do
+            UserRole.find_by(name: I18n.t("user_roles.predefined.#{role}")) || create(:"#{role}_role")
+          end
+
+          it 'renders 403 and does not update project_folder' do
+            expect { action }.not_to(change { project_folder.reload.name })
+
+            expect(response).to have_http_status(403)
+            expect(response.parsed_body['errors'].first['detail'])
+              .to eq I18n.t('api.core.errors.manage_permission.detail', model: 'project_folder')
+          end
         end
       end
     end

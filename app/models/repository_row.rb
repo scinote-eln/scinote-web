@@ -10,6 +10,9 @@ class RepositoryRow < ApplicationRecord
   include PrefixedIdModel
 
   SEARCHABLE_ATTRIBUTES = ['repository_rows.name', 'users.full_name', RepositoryRow::PREFIXED_ID_SQL, :children].freeze
+  # Must match the expression of index_repository_rows_on_unique_name
+  UNIQUE_NAME_KEY_SQL = 'CASE WHEN repository_rows.unique_name_case_sensitive THEN repository_rows.name ' \
+                        'ELSE LOWER(repository_rows.name) END'
 
   belongs_to :repository, class_name: 'RepositoryBase', counter_cache: :repository_rows_count
   delegate :team, to: :repository
@@ -114,9 +117,16 @@ class RepositoryRow < ApplicationRecord
   validates :name,
             presence: true,
             length: { maximum: Constants::NAME_MAX_LENGTH }
+  validate :name_unique_in_repository,
+           if: -> { !row_archived? && (new_record? || will_save_change_to_name? || will_save_change_to_archived?) }
+  before_create :copy_unique_name_settings
+  after_update :sync_unique_text_values, if: :saved_change_to_archived?
+  before_update :remember_conflicting_rows, if: -> { uniqueness_conflict? && (will_save_change_to_name? || will_save_change_to_archived?) }
+  before_destroy :remember_conflicting_rows, prepend: true, if: :uniqueness_conflict?
+  after_commit :refresh_uniqueness_conflicts, on: %i(update destroy), if: :uniqueness_conflict?
   validates :created_by, presence: true
 
-  attr_accessor :import_status, :import_message, :snapshot_at, :snapshot_by_id, :snapshot_by_name
+  attr_accessor :snapshot_at, :snapshot_by_id, :snapshot_by_name
 
   scope :active, -> { where(archived: false) }
   scope :archived, -> { where(archived: true) }
@@ -156,6 +166,10 @@ class RepositoryRow < ApplicationRecord
 
   def code
     "#{ID_PREFIX}#{parent_id || id}"
+  end
+
+  def snapshot?
+    readonly? || snapshot_at.present?
   end
 
   def self.readable_by_user(user, teams)
@@ -271,5 +285,75 @@ class RepositoryRow < ApplicationRecord
 
   def output?
     my_module_id.present?
+  end
+
+  def refresh_uniqueness_conflict!(former_conflicting_row_ids = [])
+    return unless uniqueness_tracked?
+
+    service = RepositoryRows::UniquenessConflictsScanService.new(repository)
+    if destroyed? || row_archived?
+      update_column(:uniqueness_conflict, false) unless destroyed?
+    elsif service.conflicts_of(self).empty?
+      update_column(:uniqueness_conflict, false)
+    end
+
+    RepositoryRow.where(id: former_conflicting_row_ids, uniqueness_conflict: true).find_each do |row|
+      row.update_column(:uniqueness_conflict, false) if service.conflicts_of(row).empty?
+    end
+    repository.update_uniqueness_conflicts_count!(repository.repository_rows.where(uniqueness_conflict: true).count)
+  end
+
+  def conflicting_row_ids
+    return [] unless uniqueness_conflict? && uniqueness_tracked?
+
+    stored_row = RepositoryRow.find_by(id: id)
+    stored_row ? RepositoryRows::UniquenessConflictsScanService.new(repository).conflicts_of(stored_row) : []
+  end
+
+  private
+
+  def uniqueness_tracked?
+    RepositoryBase.inventory_integrity_enabled? && repository.is_a?(Repository)
+  end
+
+  def remember_conflicting_rows
+    @former_conflicting_row_ids = conflicting_row_ids
+  end
+
+  def refresh_uniqueness_conflicts
+    return if repository_id.blank?
+    return unless destroyed? || saved_change_to_name? || saved_change_to_archived?
+
+    refresh_uniqueness_conflict!(@former_conflicting_row_ids.to_a)
+  end
+
+  def copy_unique_name_settings
+    enforced = repository.is_a?(Repository) && repository.enforce_unique_item_names?
+    self.enforce_unique_name = enforced
+    self.unique_name_case_sensitive = enforced && repository.unique_item_names_case_sensitive?
+  end
+
+  def name_unique_in_repository
+    return unless RepositoryBase.inventory_integrity_enabled?
+    return unless repository.is_a?(Repository) && repository.enforce_unique_item_names?
+
+    taken = RepositoryRows::UniquenessConflictsScanService.new(repository).name_taken?(name, except_row_id: id)
+    errors.add(:name, :not_unique) if taken
+  end
+
+  def sync_unique_text_values
+    if row_archived?
+      repository_text_values.update_all(unique_column_id: nil)
+      return
+    end
+    return unless repository.is_a?(Repository)
+
+    repository.repository_columns
+              .where(data_type: Extends::REPOSITORY_DATA_TYPES[:RepositoryTextValue])
+              .select(&:enforce_unique?)
+              .each do |column|
+      repository_text_values.where(repository_cells: { repository_column_id: column.id })
+                            .update_all(unique_column_id: column.id)
+    end
   end
 end

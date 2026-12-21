@@ -260,6 +260,7 @@ class MyModuleRepositoriesController < ApplicationController
         owner: current_user,
         subject: @my_module,
         team: @my_module.experiment.project.team,
+        project: @my_module.experiment.project,
         message_items: {
           my_module: @my_module.id,
           repository: @repository.parent_id || @repository.id

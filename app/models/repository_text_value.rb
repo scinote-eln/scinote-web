@@ -12,12 +12,21 @@ class RepositoryTextValue < ApplicationRecord
   has_one :repository_cell, as: :value, dependent: :destroy, touch: true
   accepts_nested_attributes_for :repository_cell
 
+  auto_strip_attributes :data, nullify: false
+  before_create :copy_unique_settings
   before_save -> { self.has_smart_annotation = data.match?(SmartAnnotations::TagToHtml::ALL_REGEX) }, if: -> { data_changed? }
 
   validates :repository_cell, presence: true
   validates :data, presence: true, length: { maximum: Constants::TEXT_MAX_LENGTH }
+  validate :data_unique_in_column, if: -> { new_record? || will_save_change_to_data? }
+  before_update :remember_conflicting_rows, if: :will_save_change_to_data?
+  before_destroy :remember_conflicting_rows, prepend: true
+  after_commit :refresh_uniqueness_conflict, on: %i(update destroy)
 
   SORTABLE_COLUMN_NAME = 'repository_text_values.data'
+  # Must match the expression of index_repository_text_values_on_unique_data
+  UNIQUE_DATA_KEY_SQL = 'MD5(CASE WHEN repository_text_values.unique_case_sensitive THEN repository_text_values.data ' \
+                        'ELSE LOWER(repository_text_values.data) END)'
 
   def formatted
     data
@@ -69,4 +78,49 @@ class RepositoryTextValue < ApplicationRecord
   end
 
   alias export_formatted formatted
+
+  def not_unique_error?
+    errors.of_kind?(:data, :not_unique)
+  end
+
+  private
+
+  def remember_conflicting_rows
+    @cell_column = repository_cell&.repository_column
+    @cell_row = repository_cell&.repository_row
+    @former_conflicting_row_ids = @cell_column&.uniqueness_scan_target? && @cell_row ? @cell_row.conflicting_row_ids : []
+  end
+
+  def refresh_uniqueness_conflict
+    return unless destroyed? || saved_change_to_data?
+    return unless @cell_column&.uniqueness_scan_target? && @cell_row&.uniqueness_conflict?
+
+    RepositoryRow.find_by(id: @cell_row.id)&.refresh_uniqueness_conflict!(@former_conflicting_row_ids.to_a)
+  end
+
+  def unique_column
+    column = repository_cell.repository_column
+    column if column.enforce_unique? && column.repository.is_a?(Repository)
+  end
+
+  def copy_unique_settings
+    column = unique_column
+    self.unique_column_id = column && !repository_cell.repository_row.row_archived? ? column.id : nil
+    self.unique_case_sensitive = column.present? && column.unique_case_sensitive?
+  end
+
+  def data_unique_in_column
+    return unless RepositoryBase.inventory_integrity_enabled?
+    return if data.blank?
+    # Missing cell, column or row is reported by the presence validations
+    return if repository_cell&.repository_column.nil? || repository_cell.repository_row.nil?
+
+    column = unique_column
+    return unless column
+    return if repository_cell.repository_row.row_archived?
+
+    taken = RepositoryRows::UniquenessConflictsScanService.new(column.repository)
+                                                          .text_value_taken?(column, data, except_value_id: id)
+    errors.add(:data, :not_unique) if taken
+  end
 end

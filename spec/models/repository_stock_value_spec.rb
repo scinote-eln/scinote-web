@@ -60,6 +60,26 @@ describe RepositoryStockValue, type: :model do
     end
   end
 
+  describe '.new_with_payload' do
+    let(:column) { create :repository_column, :stock_type }
+    let(:unit_item) { create :repository_stock_unit_item, repository_column: column, data: 'kg' }
+    let(:repository_row) { create :repository_row, repository: column.repository }
+    let(:repository_cell) { RepositoryCell.new(repository_row: repository_row, repository_column: column) }
+    let(:attributes) { { repository_cell: repository_cell, created_by: column.created_by } }
+
+    it 'assigns amount, unit, threshold and comment from the payload' do
+      value = described_class.new_with_payload(
+        { amount: '4', unit_item_id: unit_item.id, low_stock_threshold: '1', comment: 'From the card' }.with_indifferent_access,
+        attributes
+      )
+
+      expect(value).to have_attributes(amount: BigDecimal('4'),
+                                       low_stock_threshold: BigDecimal('1'),
+                                       repository_stock_unit_item: unit_item,
+                                       comment: 'From the card')
+    end
+  end
+
   describe 'with a persisted cell' do
     let(:cell) { create :repository_cell, :stock_value }
     let(:column) { cell.repository_column }
@@ -183,10 +203,12 @@ describe RepositoryStockValue, type: :model do
         expect(built.repository_stock_unit_item).to eq unit
       end
 
-      it 'raises without an amount' do
-        # bug: app/models/repository_stock_value.rb:173 raises RecordInvalid with a String, which
-        # blows up with NoMethodError (`errors` on String) instead of a RecordInvalid
-        expect { described_class.new_with_payload({}, {}) }.to raise_error(NoMethodError, /errors/)
+      it 'raises RecordInvalid carrying the value record without an amount' do
+        expect { described_class.new_with_payload({ amount: '' }, {}) }
+          .to raise_error(ActiveRecord::RecordInvalid) { |e|
+            expect(e.record).to be_a(described_class)
+            expect(e.record.errors.details[:amount]).to include(error: :blank)
+          }
       end
     end
 

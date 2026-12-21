@@ -87,6 +87,50 @@ describe Repository, type: :model do
     end
   end
 
+  describe 'unique item names settings' do
+    let(:user) { create :user }
+    let(:repository) { create :repository, created_by: user }
+    let!(:row) { create :repository_row, name: 'Sample', repository: repository, created_by: user }
+
+    it 'copies the settings to the items' do
+      repository.update!(enforce_unique_item_names: true, unique_item_names_case_sensitive: true)
+
+      expect(row.reload).to have_attributes(enforce_unique_name: true, unique_name_case_sensitive: true)
+    end
+
+    it 'clears the settings on the items when disabled' do
+      repository.update!(enforce_unique_item_names: true, unique_item_names_case_sensitive: true)
+      repository.update!(enforce_unique_item_names: false)
+
+      expect(row.reload).to have_attributes(enforce_unique_name: false, unique_name_case_sensitive: false)
+    end
+
+    context 'with duplicate names' do
+      before { create :repository_row, name: 'sample', repository: repository, created_by: user }
+
+      it 'cannot be enabled' do
+        expect(repository.update(enforce_unique_item_names: true)).to be false
+        expect(repository.errors.of_kind?(:enforce_unique_item_names, :duplicates_exist)).to be true
+      end
+
+      it 'can be enabled case sensitively' do
+        expect(repository.update(enforce_unique_item_names: true, unique_item_names_case_sensitive: true)).to be true
+      end
+
+      it 'cannot be made case insensitive' do
+        repository.update!(enforce_unique_item_names: true, unique_item_names_case_sensitive: true)
+
+        expect(repository.update(unique_item_names_case_sensitive: false)).to be false
+      end
+
+      it 'ignores archived items' do
+        row.update!(archived: true, archived_on: Time.zone.now, archived_by: user)
+
+        expect(repository.update(enforce_unique_item_names: true)).to be true
+      end
+    end
+  end
+
   describe '.within_global_limits?' do
     let(:user) { create :user }
 

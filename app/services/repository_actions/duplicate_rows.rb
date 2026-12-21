@@ -45,12 +45,13 @@ module RepositoryActions
     def new_row_attributes(name, user_id)
       timestamp = DateTime.now
       { id: nil,
-        name: "#{name} (1)",
+        name: RepositoryRows::DuplicateValidationService.duplicate_name(@repository, name),
         created_by_id: user_id,
         created_at: timestamp,
         updated_at: timestamp,
         parent_connections_count: 0,
-        child_connections_count: 0 }
+        child_connections_count: 0,
+        uniqueness_conflict: false }
     end
   end
 end

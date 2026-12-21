@@ -55,8 +55,33 @@
                 </template>
               </div>
             </div>
+            <div class="flex gap-2 items-center">
+              <div class="sci-checkbox-container">
+                <input type="checkbox"
+                       class="sci-checkbox"
+                       v-model="enforceUniqueItemNames"
+                       data-e2e="e2e-CB-newInventoryModal-enforceUniqueItemNames"/>
+                <span class="sci-checkbox-label"></span>
+              </div>
+              <span>{{ i18n.t('repositories.index.modal_create.enforce_unique_item_names') }}</span>
+            </div>
+            <div v-if="enforceUniqueItemNames" class="flex flex-col gap-2 pl-7 -mt-2">
+              <label v-for="option in caseOptions" :key="option.value"
+                     class="flex items-center gap-2 mb-0 font-normal cursor-pointer">
+                <span class="sci-radio-container">
+                  <input type="radio"
+                         class="sci-radio"
+                         name="new-inventory-unique-names-case"
+                         :value="option.value"
+                         v-model="uniqueItemNamesCaseSensitive"
+                         :data-e2e="`e2e-RB-newInventoryModal-${option.e2e}`" />
+                  <span class="sci-radio-label"></span>
+                </span>
+                {{ option.label }}
+              </label>
+            </div>
             <div>
-              <div class="flex gap-2 text-xs items-center">
+              <div class="flex gap-2 items-center">
                 <div class="sci-checkbox-container">
                   <input type="checkbox" class="sci-checkbox" v-model="visible" value="visible" data-e2e="e2e-CB-repositories-newRepositoryModal-access"/>
                   <span class="sci-checkbox-label"></span>
@@ -117,6 +142,8 @@ export default {
       submitting: false,
       repositoryTemplates: [],
       repositoryTemplate: null,
+      enforceUniqueItemNames: false,
+      uniqueItemNamesCaseSensitive: true,
       showColumnInfo: false,
       hoveredRow: {},
       loadingHoveredRow: false
@@ -138,6 +165,12 @@ export default {
     repositoryTemplatesAvailable() {
       return this.repositoryTemplates && this.repositoryTemplates.length !== 0;
     },
+    caseOptions() {
+      return [
+        { value: true, label: this.i18n.t('repositories.unique_entries.case_sensitive'), e2e: 'caseSensitive' },
+        { value: false, label: this.i18n.t('repositories.unique_entries.case_insensitive'), e2e: 'caseInsensitive' }
+      ];
+    },
     validName() {
       return this.name.length >= GLOBAL_CONSTANTS.NAME_MIN_LENGTH;
     }
@@ -153,6 +186,8 @@ export default {
         repository: {
           name: this.name,
           repository_template_id: this.repositoryTemplate,
+          enforce_unique_item_names: this.enforceUniqueItemNames,
+          unique_item_names_case_sensitive: this.enforceUniqueItemNames && this.uniqueItemNamesCaseSensitive,
           default_public_user_role_id: this.defaultRole
         }
       }).then((response) => {

@@ -99,6 +99,153 @@ describe RepositoryImportParser::Importer do
       expect(sample_type_cell.value.formatted).to eq 'type 2'
       expect(custom_column_cell.value.formatted).to eq 'test test'
     end
+
+    context 'when a mandatory column is empty' do
+      before { custom_column.update!(mandatory: true) }
+
+      it 'skips rows with empty mandatory cells on import' do
+        response = subject.run
+
+        expect(response).to include(status: :ok, created_rows_count: 3)
+        expect(repository.repository_rows.pluck(:name)).to match_array(['Sample 1', 'Sample 4', 'Sample 5'])
+      end
+
+      context 'with preview' do
+        let(:subject) do
+          RepositoryImportParser::Importer.new(sheet, mappings, user, repository, true, true, true)
+        end
+
+        it 'marks rows with empty mandatory cells as invalid' do
+          rows = subject.run[:changes][:data].index_by { |row| row[:attributes][:name] }
+
+          expect(rows['Sample 3'][:attributes]).to include(
+            import_status: 'invalid',
+            import_mandatory_missing: [custom_column.id.to_s]
+          )
+          expect(rows['Sample 1'][:attributes]).to include(import_status: 'created', import_mandatory_missing: [])
+          expect(repository.repository_rows.count).to eq 0
+        end
+
+        it 'returns changed columns for new rows' do
+          rows = subject.run[:changes][:data].index_by { |row| row[:attributes][:name] }
+
+          expect(rows['Sample 4'][:attributes][:import_changed_columns]).to match_array(
+            ['name', sample_group_column.id.to_s, sample_type_column.id.to_s, custom_column.id.to_s]
+          )
+        end
+      end
+    end
+
+    context 'when an unmapped mandatory column has no value' do
+      let!(:mandatory_column) do
+        create :repository_column, repository: repository,
+                                   created_by: user,
+                                   name: 'Mandatory text',
+                                   data_type: 'RepositoryTextValue',
+                                   mandatory: true
+      end
+
+      it 'does not import any row' do
+        response = subject.run
+
+        expect(response).to include(status: :ok, created_rows_count: 0)
+        expect(repository.repository_rows.count).to eq 0
+      end
+    end
+
+    context 'when importing into unique columns' do
+      let(:csv_rows) do
+        [
+          ['', 'Sample 1', 'Code A'],
+          ['', 'sample 1 ', 'code b'],
+          ['', 'Sample 3', ' Code B '],
+          ['', 'Sample 4', ''],
+          ['', 'Sample 5', '']
+        ]
+      end
+      let(:csv_file) do
+        file = Tempfile.new(['unique_import', '.csv'])
+        file.write(CSV.generate { |csv| ([['Item ID', 'Name', 'Custom items']] + csv_rows).each { |row| csv << row } })
+        file.rewind
+        file
+      end
+      let(:sheet) { SpreadsheetParser.open_spreadsheet(csv_file) }
+      let(:mappings) { { '0' => '0', '1' => '-1', '2' => custom_column.id.to_s } }
+      let(:preview_importer) { RepositoryImportParser::Importer.new(sheet, mappings, user, repository, true, true, true) }
+      let(:preview_rows) do
+        preview_importer.run[:changes][:data].index_by { |row| row[:attributes][:name] }
+      end
+
+      before do
+        repository.update!(enforce_unique_item_names: true)
+        custom_column.update!(enforce_unique: true, unique_case_sensitive: false)
+      end
+
+      after { csv_file.close! }
+
+      it 'marks all rows sharing a value in the file, ignoring case and surrounding whitespace' do
+        expect(preview_rows['Sample 1'][:attributes]).to include(import_status: 'invalid',
+                                                                 import_unique_violations: ['name'])
+        expect(preview_rows['sample 1'][:attributes]).to include(
+          import_status: 'invalid',
+          import_unique_violations: match_array(['name', custom_column.id.to_s])
+        )
+        expect(preview_rows['Sample 3'][:attributes]).to include(import_status: 'invalid',
+                                                                 import_unique_violations: [custom_column.id.to_s])
+        expect(preview_rows['Sample 3'][:attributes][:import_message]).to eq 'duplicate value in unique column'
+      end
+
+      it 'does not treat empty values as duplicates' do
+        expect(preview_rows['Sample 4'][:attributes]).to include(import_status: 'created', import_unique_violations: [])
+        expect(preview_rows['Sample 5'][:attributes]).to include(import_status: 'created', import_unique_violations: [])
+      end
+
+      context 'when matching is case sensitive' do
+        before do
+          repository.update!(unique_item_names_case_sensitive: true)
+          custom_column.update!(unique_case_sensitive: true)
+        end
+
+        it 'only marks values with the same letter case' do
+          expect(preview_rows['Sample 1'][:attributes][:import_unique_violations]).to eq []
+          expect(preview_rows['sample 1'][:attributes][:import_unique_violations]).to eq []
+          expect(preview_rows['Sample 3'][:attributes][:import_unique_violations]).to eq []
+        end
+      end
+
+      context 'when a value matches an existing item' do
+        let!(:existing_row) { create :repository_row, repository: repository, created_by: user, name: 'Sample 5' }
+
+        it 'marks the row' do
+          expect(preview_rows['Sample 5'][:attributes]).to include(import_status: 'invalid',
+                                                                   import_unique_violations: ['name'])
+        end
+
+        it 'does not mark the row when the existing item is archived' do
+          existing_row.update!(archived: true, archived_by: user, archived_on: Time.zone.now)
+
+          expect(preview_rows['Sample 5'][:attributes]).to include(import_status: 'created',
+                                                                   import_unique_violations: [])
+        end
+      end
+
+      context 'when a row updates an existing item with its unchanged value' do
+        let!(:existing_row) { create :repository_row, repository: repository, created_by: user, name: 'Sample 5' }
+        let(:csv_rows) { [[existing_row.code, 'Sample 5', ''], ['', 'Sample 6', '']] }
+
+        it 'does not mark the row' do
+          expect(preview_rows['Sample 5'][:attributes]).to include(import_status: 'unchanged',
+                                                                   import_unique_violations: [])
+        end
+      end
+
+      it 'does not import any row with a duplicate value' do
+        response = RepositoryImportParser::Importer.new(sheet, mappings, user, repository, true, true, false).run
+
+        expect(response).to include(status: :ok, created_rows_count: 2)
+        expect(repository.repository_rows.pluck(:name)).to match_array(['Sample 4', 'Sample 5'])
+      end
+    end
   end
 
   describe 'with custom sheets' do
@@ -180,6 +327,41 @@ describe RepositoryImportParser::Importer do
                         preview: true).run
       statuses = result[:changes][:data].map { |r| r[:attributes][:import_status] }
       expect(statuses).to eq ['invalid']
+    end
+
+    context 'when a record fails to save' do
+      before do
+        failing = RepositoryTextValue.new.tap { |v| v.errors.add(:data, 'is broken') }
+        allow(RepositoryTextValue).to receive(:import_from_text).and_call_original
+        allow(RepositoryTextValue).to receive(:import_from_text).with('bad', any_args)
+                                                                .and_raise(ActiveRecord::RecordInvalid.new(failing))
+      end
+
+      it 'reports the row as invalid in preview instead of dropping it' do
+        result = importer("Name,Custom\nr1,ok\nr2,bad\n", { '0' => '-1', '1' => custom_column.id.to_s },
+                          preview: true).run
+        rows = result[:changes][:data].to_h { |r| [r[:attributes][:name], r[:attributes]] }
+        expect(rows.keys).to eq %w(r1 r2)
+        expect(rows['r2']).to include(import_status: 'invalid', import_message: 'data is broken')
+        expect(result).to include(created_rows_count: 1, total_rows_count: 2)
+      end
+
+      it 'rolls the row back and does not count it on a real import' do
+        result = importer("Name,Custom\nr1,ok\nr2,bad\n", { '0' => '-1', '1' => custom_column.id.to_s }).run
+        expect(result).to include(created_rows_count: 1, updated_rows_count: 0)
+        expect(repository.repository_rows.pluck(:name)).to eq ['r1']
+      end
+    end
+
+    it 'gives unsaved preview rows unique ids that cannot match a real item' do
+      row = create :repository_row, repository: repository, created_by: user, name: 'existing'
+      result = importer("ID,Name\n#{RepositoryRow::ID_PREFIX}#{row.id},existing\n" \
+                        "#{RepositoryRow::ID_PREFIX}999999,ghost\n,new one\n",
+                        { '0' => '0', '1' => '-1' }, preview: true).run
+      ids = result[:changes][:data].to_h { |r| [r[:attributes][:name], r[:id]] }
+      expect(ids['existing']).to eq row.id.to_s
+      expect(ids.except('existing').values).to all(start_with('preview-'))
+      expect(ids.values.uniq.size).to eq 3
     end
 
     it 'does not persist anything in preview but reports created rows' do

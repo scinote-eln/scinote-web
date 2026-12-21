@@ -205,6 +205,133 @@ describe RepositoriesController, type: :controller do
       expect(response.media_type).to eq 'application/json'
       expect(Repository.order(created_at: :desc).first.repository_template).to eq repository_template
     end
+
+    it 'does not enforce unique item names by default' do
+      action
+
+      expect(Repository.order(created_at: :desc).first.enforce_unique_item_names).to be false
+    end
+
+    context 'when enforcing unique item names' do
+      let(:params) { { repository: { name: 'My Repository', enforce_unique_item_names: '1' } } }
+
+      it 'stores the setting on the new inventory, case sensitive by default' do
+        action
+
+        repository = Repository.order(created_at: :desc).first
+        expect(repository.enforce_unique_item_names).to be true
+        expect(repository.unique_item_names_case_sensitive).to be true
+      end
+
+      it 'stores the case insensitive option' do
+        params[:repository][:unique_item_names_case_sensitive] = 'false'
+
+        action
+
+        expect(Repository.order(created_at: :desc).first.unique_item_names_case_sensitive).to be false
+      end
+    end
+  end
+
+  describe 'PUT update_unique_item_names' do
+    let(:params) do
+      { id: repository.id, repository: { enforce_unique_item_names: true, unique_item_names_case_sensitive: true } }
+    end
+    let(:action) { put :update_unique_item_names, params: params, format: :json }
+
+    it 'updates the setting' do
+      action
+
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body['enforce_unique_item_names']).to be true
+      expect(response.parsed_body['unique_item_names_case_sensitive']).to be true
+      expect(repository.reload.enforce_unique_item_names).to be true
+      expect(repository.unique_item_names_case_sensitive).to be true
+    end
+
+    context 'when user cannot manage the inventory' do
+      before do
+        allow_any_instance_of(Repository).to receive(:permission_granted?).and_call_original
+        allow_any_instance_of(Repository).to receive(:permission_granted?)
+          .with(anything, RepositoryPermissions::MANAGE).and_return(false)
+      end
+
+      it 'returns forbidden' do
+        action
+
+        expect(response).to have_http_status(:forbidden)
+        expect(repository.reload.enforce_unique_item_names).to be false
+      end
+    end
+
+    context 'when the names have duplicates' do
+      before do
+        create :repository_row, repository: repository, name: 'Sample', created_by: user, last_modified_by: user
+        create :repository_row, repository: repository, name: 'Sample', created_by: user, last_modified_by: user
+      end
+
+      it 'refuses the setting, flags the duplicates and returns the scan status' do
+        action
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(response.parsed_body['duplicates_scan']).to eq('in_progress' => false, 'count' => 2)
+        expect(repository.reload.enforce_unique_item_names).to be false
+        expect(repository.uniqueness_scan_targets).to eq('name' => true)
+      end
+    end
+  end
+
+  describe 'GET duplicates_scan_status' do
+    it 'returns whether flagging is still running and the number of flagged items' do
+      repository.update_columns(uniqueness_scan_requested_at: Time.current, uniqueness_conflicts_count: 3)
+
+      get :duplicates_scan_status, params: { id: repository.id }, format: :json
+
+      expect(response.parsed_body).to eq('in_progress' => true, 'count' => 3)
+    end
+  end
+
+  describe 'POST dismiss_duplicates_banner' do
+    it 'closes the banner for everyone' do
+      expect { post :dismiss_duplicates_banner, params: { id: repository.id }, format: :json }
+        .to have_broadcasted_to(repository).from_channel(RepositoryDuplicatesChannel)
+        .with(count: 0, dismissed: true)
+
+      expect(response).to have_http_status(:success)
+      expect(repository.reload.uniqueness_banner_dismissed).to be(true)
+    end
+  end
+
+  describe 'POST export_duplicates' do
+    let(:action) { post :export_duplicates, params: { id: repository.id, header_ids: %w(-1 -2) }, format: :json }
+    let!(:flagged) do
+      create :repository_row, repository: repository, created_by: user, last_modified_by: user, uniqueness_conflict: true
+    end
+
+    before do
+      create :repository_row, repository: repository, created_by: user, last_modified_by: user
+      create :repository_row, repository: repository, created_by: user, last_modified_by: user,
+                              uniqueness_conflict: true, archived: true
+    end
+
+    it 'exports the active flagged items as xlsx' do
+      expect(RepositoryZipExportJob).to receive(:perform_later)
+        .with(user_id: user.id, file_type: 'xlsx',
+              params: { repository_id: repository.id, row_ids: [flagged.id], header_ids: %w(-1 -2) })
+
+      action
+
+      expect(response).to have_http_status(:success)
+    end
+
+    it 'returns an error when nothing is flagged' do
+      flagged.update_column(:uniqueness_conflict, false)
+      expect(RepositoryZipExportJob).not_to receive(:perform_later)
+
+      action
+
+      expect(response).to have_http_status(:unprocessable_content)
+    end
   end
 
   describe 'DELETE destroy' do

@@ -30,6 +30,7 @@ describe MyModuleRepositorySnapshotsController, type: :controller do
                                                               .and(change { Activity.where(type_of: :repository_snapshot_created).count }.by(1))
       expect(response).to have_http_status(:ok)
       expect(my_module.repository_snapshots.order(:id).last.status).to eq 'provisioning'
+      expect(Activity.where(type_of: :repository_snapshot_created).last.project).to eq project
     end
 
     it 'is forbidden for a viewer' do
@@ -75,6 +76,33 @@ describe MyModuleRepositorySnapshotsController, type: :controller do
       end.to change { RepositorySnapshot.count }.by(-1)
                                                 .and(change { Activity.where(type_of: :repository_snapshot_deleted).count }.by(1))
       expect(response).to have_http_status(:ok)
+      expect(Activity.where(type_of: :repository_snapshot_deleted).last.project).to eq project
+    end
+
+    it 'includes the inventory in the activity when the original inventory exists' do
+      delete :destroy, params: { my_module_id: my_module.id, id: snapshot.id }, format: :json
+      activity = Activity.where(type_of: :repository_snapshot_deleted).last
+      expect(activity.values['message_items']).to include('repository')
+    end
+
+    context 'when the original inventory no longer exists' do
+      before { snapshot.update_column(:parent_id, nil) }
+
+      it 'destroys the snapshot and logs the without-parent activity' do
+        expect do
+          delete :destroy, params: { my_module_id: my_module.id, id: snapshot.id }, format: :json
+        end.to change { RepositorySnapshot.count }.by(-1)
+                                                  .and(change { Activity.where(type_of: :repository_snapshot_deleted_without_parent).count }.by(1))
+        expect(Activity.where(type_of: :repository_snapshot_deleted)).to be_empty
+        expect(response).to have_http_status(:ok)
+        expect(Activity.where(type_of: :repository_snapshot_deleted_without_parent).last.project).to eq project
+      end
+
+      it 'does not include an inventory in the activity message items' do
+        delete :destroy, params: { my_module_id: my_module.id, id: snapshot.id }, format: :json
+        activity = Activity.where(type_of: :repository_snapshot_deleted_without_parent).last
+        expect(activity.values['message_items']).not_to include('repository')
+      end
     end
 
     it 'is forbidden for a viewer' do
@@ -107,6 +135,19 @@ describe MyModuleRepositorySnapshotsController, type: :controller do
       expect(snapshot.reload.selected).to be true
     end
 
+    it 'deselects only snapshots sharing the same parent' do
+      sibling = create :repository_snapshot, original_repository: repository, my_module: my_module, selected: true
+      other_repository = create :repository, created_by: user, team: team
+      unrelated = create :repository_snapshot, original_repository: other_repository, my_module: my_module,
+                                               selected: true
+
+      post :select, params: { my_module_id: my_module.id, repository_snapshot_id: snapshot.id }, format: :json
+
+      expect(snapshot.reload.selected).to be true
+      expect(sibling.reload.selected).to be_nil
+      expect(unrelated.reload.selected).to be true
+    end
+
     it 'deselects snapshots when a repository id is given' do
       snapshot.update!(selected: true)
       post :select, params: { my_module_id: my_module.id, repository_id: repository.id }, format: :json
@@ -136,6 +177,7 @@ describe MyModuleRepositorySnapshotsController, type: :controller do
                                           format: :json
       end.to change { Activity.where(type_of: :export_inventory_snapshot_items_assigned_to_task).count }.by(1)
       expect(response).to have_http_status(:ok)
+      expect(Activity.where(type_of: :export_inventory_snapshot_items_assigned_to_task).last.project).to eq project
     end
 
     it 'returns 422 without header ids' do

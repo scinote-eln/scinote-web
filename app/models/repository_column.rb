@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 class RepositoryColumn < ApplicationRecord
+  UNIQUENESS_METADATA_KEYS = %w(enforce_unique unique_case_sensitive).freeze
+
   belongs_to :repository, class_name: 'RepositoryBase'
   belongs_to :repository_snapshot, foreign_key: :repository_id, optional: true
   belongs_to :created_by, foreign_key: :created_by_id, class_name: 'User'
@@ -26,7 +28,7 @@ class RepositoryColumn < ApplicationRecord
 
   enum :data_type, Extends::REPOSITORY_DATA_TYPES
 
-  store_accessor :metadata, %i(reminder_value reminder_unit reminder_message)
+  store_accessor :metadata, %i(reminder_value reminder_unit reminder_message enforce_unique unique_case_sensitive)
 
   validates :data_type, uniqueness: { if: :repository_stock_value?, scope: :repository_id }
   validates :data_type, uniqueness: { if: :repository_stock_consumption_value?, scope: :repository_id }
@@ -35,11 +37,17 @@ class RepositoryColumn < ApplicationRecord
             length: { maximum: Constants::NAME_MAX_LENGTH },
             uniqueness: { scope: :repository_id, case_sensitive: true }
   validates :name, :data_type, :repository, :created_by, presence: true
+  validate :mandatory_not_allowed_for_stock, if: -> { mandatory? && will_save_change_to_mandatory? }
+  validate :no_duplicate_values, if: :uniqueness_tightened?
 
 
   after_update :clear_hidden_repository_cell_reminders
+  after_update :sync_unique_text_values, if: :uniqueness_settings_changed?
 
   before_destroy :nulify_stock_consumption
+  # Single registration: Rails keeps only the last after_commit per method
+  after_commit :remove_uniqueness_scan_target, on: %i(update destroy),
+                                             if: -> { destroyed? || (uniqueness_settings_changed? && enforce_unique?) }
 
   scope :list_type, -> { where(data_type: 'RepositoryListValue') }
   scope :asset_type, -> { where(data_type: 'RepositoryAssetValue') }
@@ -89,6 +97,26 @@ class RepositoryColumn < ApplicationRecord
     column_snapshot
   end
 
+  def enforce_unique=(value)
+    super(ActiveModel::Type::Boolean.new.cast(value) || false)
+  end
+
+  def enforce_unique?
+    enforce_unique == true
+  end
+
+  def unique_case_sensitive=(value)
+    super(ActiveModel::Type::Boolean.new.cast(value) != false)
+  end
+
+  def unique_case_sensitive?
+    unique_case_sensitive != false
+  end
+
+  def uniqueness_scan_target?
+    repository_text_value? && repository.is_a?(Repository) && repository.uniqueness_scan_targets.key?(id.to_s)
+  end
+
   def delimiter_char
     Constants::REPOSITORY_LIST_ITEMS_DELIMITERS_MAP[metadata['delimiter']&.to_sym] || "\n"
   end
@@ -100,6 +128,56 @@ class RepositoryColumn < ApplicationRecord
   end
 
   private
+
+  def uniqueness_settings_changed?
+    return false unless repository_text_value? && saved_change_to_metadata?
+
+    before, after = saved_change_to_metadata.map { |metadata| metadata.to_h.stringify_keys.slice(*UNIQUENESS_METADATA_KEYS) }
+    before != after
+  end
+
+  # Enabling uniqueness or making it case insensitive can turn existing values into duplicates
+  def uniqueness_tightened?
+    return false if new_record? || !repository_text_value? || !enforce_unique? || !will_save_change_to_metadata?
+
+    before = attribute_in_database(:metadata).to_h.stringify_keys
+    was_enforced = before['enforce_unique'] == true
+    was_case_sensitive = before['unique_case_sensitive'] != false
+    !was_enforced || (was_case_sensitive && !unique_case_sensitive?)
+  end
+
+  def no_duplicate_values
+    return unless repository.is_a?(Repository)
+    return unless RepositoryRows::UniquenessConflictsScanService.new(repository).text_conflicts?(self)
+
+    errors.add(:enforce_unique, :duplicates_exist)
+  end
+
+  def sync_unique_text_values
+    return unless repository.is_a?(Repository)
+
+    text_values = RepositoryTextValue.joins(:repository_cell).where(repository_cells: { repository_column_id: id })
+    unless enforce_unique?
+      text_values.update_all(unique_column_id: nil, unique_case_sensitive: false)
+      return
+    end
+
+    # Case flag first, so values only enter the index with their final key
+    text_values.update_all(unique_case_sensitive: unique_case_sensitive?)
+    text_values.joins(repository_cell: :repository_row)
+               .where(unique_column_id: nil, repository_rows: { archived: false })
+               .update_all(unique_column_id: id)
+  end
+
+  def remove_uniqueness_scan_target
+    return unless repository.is_a?(Repository) && repository.remove_uniqueness_scan_target!(id)
+
+    RepositoryUniquenessConflictsScanJob.schedule(repository_id)
+  end
+
+  def mandatory_not_allowed_for_stock
+    errors.add(:mandatory, :not_allowed_for_stock) if repository_stock_value?
+  end
 
   def repository_list_value_deep_dup(new_column)
     repository_list_items.each do |item|

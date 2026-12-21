@@ -10,15 +10,14 @@ class Repository < RepositoryBase
   include Shareable
 
   ID_PREFIX = 'IN'
+  UNIQUENESS_SCAN_NAME_TARGET = 'name'
   include PrefixedIdModel
 
   belongs_to :archived_by,
-             foreign_key: :archived_by_id,
              class_name: 'User',
              inverse_of: :archived_repositories,
              optional: true
   belongs_to :restored_by,
-             foreign_key: :restored_by_id,
              class_name: 'User',
              inverse_of: :restored_repositories,
              optional: true
@@ -34,11 +33,14 @@ class Repository < RepositoryBase
   before_destroy :refresh_report_references_on_destroy, prepend: true
   after_save :unassign_unshared_items, if: :saved_change_to_permission_level
   after_save :unlink_unshared_items, if: -> { saved_change_to_permission_level? && !globally_shared? }
+  after_update :sync_unique_name_settings, if: :unique_item_names_settings_changed?
+  after_commit :remove_name_scan_target, on: :update, if: -> { unique_item_names_settings_changed? && enforce_unique_item_names? }
 
   validates :name,
             presence: true,
             uniqueness: { scope: :team_id, case_sensitive: false },
             length: { maximum: Constants::NAME_MAX_LENGTH }
+  validate :no_duplicate_item_names, if: :unique_item_names_tightened?
 
   scope :active, -> { where(archived: false) }
   scope :archived, -> { where(archived: true) }
@@ -94,10 +96,6 @@ class Repository < RepositoryBase
     team
   end
 
-  def default_table_state
-    Constants::REPOSITORY_TABLE_DEFAULT_STATE
-  end
-
   def default_sortable_columns
     [
       'assigned',
@@ -142,7 +140,8 @@ class Repository < RepositoryBase
     begin
       Repository.transaction do
         # Clone the repository object
-        new_repo = Repository.create!(name: new_name, team:, created_by:)
+        new_repo = Repository.create!(name: new_name, team: team, created_by: created_by,
+                                      enforce_unique_item_names: enforce_unique_item_names)
 
         # Clone columns (only if new_repo was saved)
         repository_columns.find_each do |col|
@@ -206,7 +205,76 @@ class Repository < RepositoryBase
     archived?
   end
 
+  def scan_for_duplicates!(target, case_sensitive)
+    return unless RepositoryBase.inventory_integrity_enabled?
+
+    Repository.where(id: id).update_all(
+      ['uniqueness_scan_targets = uniqueness_scan_targets || jsonb_build_object(?::text, ?::boolean), ' \
+       'uniqueness_banner_dismissed = FALSE',
+       target.to_s, case_sensitive ? true : false]
+    )
+    RepositoryUniquenessConflictsScanJob.run(id)
+  end
+
+  def update_uniqueness_conflicts_count!(count)
+    update_column(:uniqueness_conflicts_count, count)
+    broadcast_duplicates_banner
+  end
+
+  def dismiss_duplicates_banner!
+    update_column(:uniqueness_banner_dismissed, true)
+    broadcast_duplicates_banner
+  end
+
+  def broadcast_duplicates_banner
+    count, dismissed = Repository.where(id: id).pick(:uniqueness_conflicts_count, :uniqueness_banner_dismissed)
+    RepositoryDuplicatesChannel.broadcast_to(self, count: count, dismissed: dismissed)
+  end
+
+  def duplicates_scan_status
+    requested_at, count = Repository.where(id: id).pick(:uniqueness_scan_requested_at, :uniqueness_conflicts_count)
+    { in_progress: requested_at.present?, count: count.to_i }
+  end
+
+  # With case_sensitive, removes only if unchanged, so a concurrent new request is kept
+  def remove_uniqueness_scan_target!(target, case_sensitive: nil)
+    scope = Repository.where(id: id)
+    scope = if case_sensitive.nil?
+              scope.where('uniqueness_scan_targets -> ?::text IS NOT NULL', target.to_s)
+            else
+              scope.where('uniqueness_scan_targets -> ?::text = to_jsonb(?::boolean)', target.to_s, case_sensitive)
+            end
+    scope.update_all(['uniqueness_scan_targets = uniqueness_scan_targets - ?::text', target.to_s]).positive?
+  end
+
   private
+
+  def unique_item_names_settings_changed?
+    saved_change_to_enforce_unique_item_names? || saved_change_to_unique_item_names_case_sensitive?
+  end
+
+  # Enabling uniqueness or making it case insensitive can turn existing names into duplicates
+  def unique_item_names_tightened?
+    return false if new_record? || !enforce_unique_item_names?
+
+    will_save_change_to_enforce_unique_item_names? ||
+      (will_save_change_to_unique_item_names_case_sensitive? && !unique_item_names_case_sensitive?)
+  end
+
+  def no_duplicate_item_names
+    return unless RepositoryRows::UniquenessConflictsScanService.new(self).name_conflicts?
+
+    errors.add(:enforce_unique_item_names, :duplicates_exist)
+  end
+
+  def sync_unique_name_settings
+    repository_rows.update_all(enforce_unique_name: enforce_unique_item_names?,
+                               unique_name_case_sensitive: enforce_unique_item_names? && unique_item_names_case_sensitive?)
+  end
+
+  def remove_name_scan_target
+    RepositoryUniquenessConflictsScanJob.schedule(id) if remove_uniqueness_scan_target!(UNIQUENESS_SCAN_NAME_TARGET)
+  end
 
   def sync_name_with_snapshots
     repository_snapshots.update(name: name)

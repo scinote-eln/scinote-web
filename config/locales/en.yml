@@ -236,6 +236,24 @@ en:
         repository_row_connection:
           self_connection: 'A repository_row cannot have a connection with itself'
           reciprocal_connection: 'Reciprocal connections are not allowed'
+        repository_row:
+          attributes:
+            name:
+              not_unique: 'An item with this name already exists'
+        repository:
+          attributes:
+            enforce_unique_item_names:
+              duplicates_exist: 'There are duplicated values in this column so resolve them first before uniqueness can be enabled for this column.'
+        repository_column:
+          attributes:
+            mandatory:
+              not_allowed_for_stock: 'cannot be set for Stock columns'
+            enforce_unique:
+              duplicates_exist: 'There are duplicated values in this column so resolve them first before uniqueness can be enabled for this column.'
+        repository_text_value:
+          attributes:
+            data:
+              not_unique: 'An item with this value already exists'
         repository_cell:
           incorrect_format: 'Incorrect data format'
         webhook:
@@ -1576,7 +1594,7 @@ en:
         inventory_label: 'Inventory'
         inventory_placeholder: 'Select inventory'
         inventory_item_name: 'Item name'
-        create_item: 'Create item'
+        continue: 'Continue'
         checkbox_label: 'Mark as output'
       direct_assign:
         success: "Successfully assigned an item to the task."
@@ -2578,6 +2596,7 @@ en:
         success_flash_html: "Inventory <strong>%{name}</strong> successfully created."
         repository_template_label: "Select inventory template"
         only_system_defined_columns: 'Only system defined columns.'
+        enforce_unique_item_names: "Enforce unique item names"
       modal_confirm_sharing:
         title: "Inventory sharing changes"
         description_1: "You will no longer share this inventory with some of the workspaces. All unshared inventory items assigned to tasks will be automatically removed and this action is irreversible. Any item relationship links (if they exist) will also be deleted."
@@ -2600,6 +2619,9 @@ en:
       show_active_items: "Show active items"
       show_archived_items: "Show archived items"
       no_active_repository_rows_archived_repository: "This inventory is archived and can't have active items."
+      no_rows:
+        active: "No items in this inventory yet."
+        archived: "No archived items."
       archived_view_label:
         active: "These are individually archived items from the %{repository_name} inventory. The inventory itself is active."
         archived_on: "Inventory archived on"
@@ -2876,6 +2898,7 @@ en:
         step3:
           title: 'Import preview'
           subtitle: 'This preview shows changes to the %{inventory} inventory resulting from this import. Values that will be updated are marked in green. Items with errors in red will not be imported. Status of import provides further details, and the item import can still be canceled at this stage.'
+          all_items: 'All'
           updated_items: 'Updated'
           new_items: 'New'
           unchanged_items: 'Unchanged'
@@ -2895,6 +2918,13 @@ en:
             archived: 'archived'
             invalid: 'invalid item'
             duplicated: 'item ID has duplicates in the imported file'
+            mandatory_missing: 'Mandatory columns missing'
+            unique_violation: 'Duplicate value in unique column'
+          mandatory_column: '*Mandatory column'
+          unique_column: '*Must be unique'
+          mandatory_columns_error: 'Some of your items have empty mandatory columns'
+          unique_columns_error: 'Some of your items have duplicate values in unique columns'
+          mandatory_and_unique_columns_error: 'Some of your items have empty mandatory columns or duplicate values in unique columns'
         step4:
           title: 'Success report'
           subtitle: '%{inventory} was successfully updated.'
@@ -3010,6 +3040,38 @@ en:
       title: "Confirm file deletion?"
       notice_html: "<p>Deleting this file will remove the entire column history.<br><br></p><p>This action is irreversible.<br><br></p><p>To retain version history, replace the file with a new one instead.</p>"
       delete: "Delete"
+    mandatory_column:
+      mark: "Mark as mandatory"
+      unmark: "Unmark as mandatory"
+      missing_value: "%{column} is mandatory"
+      field_error: "Mandatory field"
+    unique_item_names:
+      enforce_label: "Enforce unique item names"
+      name_not_unique: "An item with this name already exists"
+    unique_entries:
+      title: "Enforce unique entries"
+      case_sensitive: "Case sensitive unique entries (Text ≠ text)"
+      case_insensitive: "Case insensitive unique entries (Text = text)"
+      checking_title: "Checking this column for duplicates"
+      checking_description: "We’ll highlight any duplicates we find."
+      duplicates_found_title: "Duplicates found"
+      duplicates_found_description: "There are duplicated values in this column so resolve them first before uniqueness can be enabled for this column."
+      show_duplicates: "Show duplicates"
+      download_duplicates: "Download duplicates"
+    duplicates_banner:
+      message_html:
+        one: "<b>1 item</b> has duplicated values."
+        other: "<b>%{count} items</b> have duplicated values."
+      short_message_html:
+        one: "<b>1</b> duplicate"
+        other: "<b>%{count}</b> duplicates"
+      show_duplicates: "Show duplicates"
+      download_duplicates: "Download duplicates"
+    archived_columns_locked_tooltip: "Columns can be managed in the Active state."
+    enforce_table_state:
+      title: "Enforce your column layout"
+      description: "Everyone in this inventory sees your column visibility, order, and pinning. Others can’t change them, and your future updates apply to them too."
+      locked_tooltip: "Your column view is set by your Inventory owner."
     modal_delete_column:
       title: "Delete a column"
       message: "Are you sure you wish to permanently delete selected column %{column}? This action is irreversible."
@@ -3045,6 +3107,9 @@ en:
     default_column: 'Name'
     id_column: 'Item ID'
     copy_records_report: "%{number} item(s) successfully copied."
+    copy_records_disabled:
+      mandatory: "Selected items can’t be duplicated because at least one mandatory column is empty."
+      unique: "Selected items can’t be duplicated because at least one column requires unique values."
     archive_inventories:
       success_flash: "Inventories were successfully archived!"
       unsuccess_flash: "Inventories were unsuccessfully archived!"
@@ -3059,6 +3124,8 @@ en:
     restore_records:
       success_flash: "Successfully restored items in inventory <strong>%{repository}</strong>"
       unsuccess_flash: "Unsuccessfully restored items in inventory <strong>%{repository}</strong>"
+      name_not_unique: "Item can't be restored. An item with the same name already exists in this inventory, and item names must be unique."
+      columns_not_unique: "Item can't be restored. Its values in %{columns} already exist in this inventory, and these columns require unique values."
     multiple_share_service:
       unable_to_share: "Unable to share %{repository} inventory with %{team} workspace."
       unable_to_unshare: "Unable to unshare %{repository} inventory with %{team} workspace."
@@ -3144,8 +3211,19 @@ en:
           other: "days"
       stock_export: "Export"
       snapshot_label: "Snapshot on %{timestamp} by %{name}"
+      mandatory_columns_label: "Mandatory columns"
       custom_columns_label: "Custom columns"
       no_custom_columns_label: "No custom columns"
+      new_item:
+        title_placeholder: "Enter name"
+        create_item: "Create item"
+        creating: "Creating..."
+        create_another: "Create another"
+        mark_as_output: "Mark as output"
+        discard_title: "Discard new item?"
+        discard_description: "The information you entered will be lost and the item won't be created."
+        discard_confirm: "Discard Item"
+        discard_cancel: "Keep editing"
       repository_time_range_value:
         no_time_range: 'No time range'
         placeholder: 'Enter time range'
@@ -3204,6 +3282,7 @@ en:
         load_error_description: 'To obtain access, reach out to your workspace administrator.'
     highlight_component:
       information_label: 'Information'
+      mandatory_columns_label: 'Mandatory columns'
       custom_columns_label: 'Custom columns'
       relationships_label: 'Relationships'
       assigned_label: 'Assigned'
@@ -3224,6 +3303,7 @@ en:
   repository_stock_values:
     manage_modal:
       title: "Stock %{item}"
+      title_new_item: "Set stock"
       edit_title: "Edit %{item} stock"
       save_stock: "Save stock"
       enter_amount: "Enter the amount and unit of the item you wish to stock."
@@ -3725,6 +3805,30 @@ en:
           title: "Manage connected devices"
           description: "When you remove a device, you will be logged out from the selected device."
           empty_state: "No connected devices."
+        sessions:
+          title: "Active browser sessions"
+          description: "These are the browsers currently signed in to your SciNote account. Logging out of a session will sign out that browser."
+          empty_state: "No active sessions."
+          user_agent: "User agent"
+          ip_address: "IP address"
+          signed_in_at: "Signed in"
+          last_seen: "Last active"
+          current: "Current session"
+          unknown_device: "Unknown device"
+          terminate: "Log out"
+          terminate_others: "Log out of all other sessions"
+          cannot_terminate_current: "You cannot log out of your current session here. Use the main Log out instead."
+          terminate_modal:
+            title: "Log out of session"
+            description: "This browser will be logged out of your SciNote account. Are you sure you want to continue?"
+            confirm: "Log out"
+          terminate_others_modal:
+            title: "Log out of all other sessions"
+            description: "All browsers, except this one, will be logged out of your SciNote account. Are you sure you want to continue?"
+            confirm: "Log out"
+          terminated: "Session was logged out."
+          others_terminated: "All other sessions were logged out."
+          error: "Something went wrong. Please try again."
         devices_table:
           device_name: "Device name"
           last_seen: "Last seen"
@@ -3949,6 +4053,12 @@ en:
                   label: "Allow deleting Protocol steps from Archive"
                   enable_success_message: "Protocol steps deleting is enabled."
                   disable_success_message: "Protocol steps deleting is disabled."
+        inventory_settings:
+          title: "Inventory settings"
+          description: "Set the default column setup for inventories in this workspace. You only see inventories where you have permission to change the default view."
+          select_placeholder: "Select inventory"
+          no_inventories: "No inventories available"
+          go_to_inventory: "Go to inventory"
 
 
         show:
@@ -5297,6 +5407,7 @@ en:
       total: "%{count} total"
     show: 'Show:'
     rows: 'rows'
+    no_rows: 'No items to show.'
   tiny_mce:
     upload_window_title: 'Insert an image from your computer'
     upload_window_label: 'Choose an image'
@@ -5496,6 +5607,9 @@ en:
           user_projects_detail: "Wrong object type within parameters. This endpoint has been changed and you should use 'user_assignments' instead of 'user_projects'"
         inventory_column_type:
           detail: "Update of data_type attribute is not allowed"
+        inventory_column_mandatory:
+          title: "Mandatory inventory column"
+          detail: "%{column_name} column with id %{id} is mandatory"
         result_missing_tinymce:
           detail: "Text contains reference to nonexisting TinyMCE image"
         result_wrong_tinymce:

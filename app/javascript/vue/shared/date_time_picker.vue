@@ -14,6 +14,7 @@
       @update:model-value="changeHandler"
       v-model="value"
       :teleport="teleport"
+      :arrow-navigation="true"
       :no-today="true"
       :formats="{ input: format }"
       :six-weeks="true"
