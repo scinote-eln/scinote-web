@@ -900,6 +900,18 @@ Rails.application.routes.draw do
           post :unlock
         end
       end
+      resources :form_responses, controller: 'result_elements/form_responses', only: %i(create destroy) do
+        member do
+          get :move_targets
+          post :submit
+          post :reset
+          post :move
+          post :archive
+          post :restore
+          post :lock
+          post :unlock
+        end
+      end
     end
 
     resources :comments, only: %i(index create update destroy)

@@ -121,6 +121,8 @@ class ProtocolsImporterV2
           create_result_text(result_template, element_params['resultText'], element_params['locked'])
         when 'ResultTable'
           create_result_table(result_template, element_params['elnTable'], element_params['locked'])
+        when 'FormResponse'
+          create_result_form(result_template, element_params['form'], element_params['locked'])
         end
       end
 
@@ -249,6 +251,17 @@ class ProtocolsImporterV2
       form_response = FormResponse.create(form: form, created_by: @user, parent: step)
 
       create_in_step!(step, form_response)
+      set_lock(form_response, locked)
+    end
+  end
+
+  def create_result_form(result, params, locked = nil)
+    form = @team.forms.readable_by_user(@user).published.find_by(id: params['id'])
+
+    if form.present?
+      form_response = FormResponse.create(form: form, created_by: @user, parent: result)
+
+      create_in_result!(result, form_response)
       set_lock(form_response, locked)
     end
   end

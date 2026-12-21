@@ -32,6 +32,12 @@ class ResultTemplate < ResultBase
       "(#{unscoped_results.joins(:result_texts).where_attributes_like(ResultText::SEARCHABLE_ATTRIBUTES, query).to_sql}
       UNION
       #{unscoped_results.joins(result_tables: :table).where_attributes_like(Table::SEARCHABLE_ATTRIBUTES, query).to_sql}
+      UNION
+      #{unscoped_results.joins(form_responses: :form_field_values).where_attributes_like(FormFieldValue::SEARCHABLE_ATTRIBUTES, query).to_sql}
+      UNION
+      #{unscoped_results.joins(form_responses: :form).where_attributes_like(Form::SEARCHABLE_ATTRIBUTES, query).to_sql}
+      UNION
+      #{unscoped_results.joins(form_responses: { form: :form_fields }).where_attributes_like(FormField::SEARCHABLE_ATTRIBUTES, query).to_sql}
       ) AS results",
       :results
     )

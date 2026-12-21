@@ -51,6 +51,11 @@ Canaid::Permissions.register_for(ResultBase) do
         result.my_module.permission_granted?(user, MyModulePermissions::RESULTS_DELETE_ARCHIVED)
     end
   end
+
+  can :create_result_form_responses do |user, result|
+    can_manage_result?(user, result) &&
+      result.parent.permission_granted?(user, FormResponsePermissions::CREATE)
+  end
 end
 
 Canaid::Permissions.register_for(ResultComment) do
@@ -180,5 +185,61 @@ Canaid::Permissions.register_for(Table) do
     Protocol.content_locking_enabled? && 
       table.result.is_a?(ResultTemplate) &&
       can_manage_protocol_draft_in_repository?(user, table.result.protocol)
+  end
+end
+
+Canaid::Permissions.register_for(FormResponse) do
+  %i(manage_result_form_response
+     archive_result_form_response
+     restore_result_form_response
+     delete_result_form_response)
+    .each do |perm|
+    can perm do |user, form_response|
+      can_manage_result?(user, form_response.result)
+    end
+  end
+
+  %i(manage_result_form_response archive_result_form_response).each do |perm|
+    can perm do |user, form_response|
+      !form_response.locked? ||
+        (form_response.result.is_a?(ResultTemplate) &&
+          can_manage_protocol_draft_in_repository?(user, form_response.result.protocol))
+    end
+  end
+
+  can :manage_result_form_response do |_, form_response|
+    form_response.active?
+  end
+
+  can :archive_result_form_response do |_, form_response|
+    form_response.active? && form_response.result.is_a?(Result)
+  end
+
+  can :restore_result_form_response do |_, form_response|
+    form_response.archived?
+  end
+
+  can :delete_result_form_response do |user, form_response|
+    if form_response.result.is_a?(ResultTemplate)
+      (!form_response.locked? || can_manage_protocol_draft_in_repository?(user, form_response.result.protocol)) &&
+        form_response.result.unlocked?(form_response.result)
+    else
+      !form_response.locked? &&
+        form_response.archived? &&
+        form_response.result.team.result_deletion_enabled? &&
+        form_response.result.unlocked?(form_response.result)
+    end
+  end
+
+  can :lock_result_form_response do |user, form_response|
+    Protocol.content_locking_enabled? &&
+      form_response.result.is_a?(ResultTemplate) &&
+      can_manage_protocol_draft_in_repository?(user, form_response.result.protocol)
+  end
+
+  can :unlock_result_form_response do |user, form_response|
+    Protocol.content_locking_enabled? &&
+      form_response.result.is_a?(ResultTemplate) &&
+      can_manage_protocol_draft_in_repository?(user, form_response.result.protocol)
   end
 end

@@ -10,6 +10,8 @@ class ResultTemplateSerializer < ResultBaseSerializer
         ResultTableSerializer.new(element, scope: { user: @instance_options[:user] }).as_json
       when ResultText
         ResultTextSerializer.new(element, scope: { user: @instance_options[:user] }).as_json
+      when FormResponse
+        ResultFormResponseSerializer.new(element, scope: { user: @instance_options[:user] }).as_json
       end
     end
   end
@@ -44,6 +46,8 @@ class ResultTemplateSerializer < ResultBaseSerializer
                          )
                        })
     end
+
+    url_list[:create_form_response_url] = result_form_responses_path(object) if Form.forms_enabled? && can_create_result_form_responses?(object)
 
     url_list[:delete_url] = protocol_result_template_path(object.protocol, object) if can_delete_result?(object)
     if can_create_result_templates?(object.protocol)

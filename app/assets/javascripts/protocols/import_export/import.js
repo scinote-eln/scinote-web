@@ -348,6 +348,9 @@ function importProtocolFromFile(
             case 'ResultText':
               addResultTextPreview(resultEl, $(this).find('resultText'), protocolFolders[position], resultGuid);
               break;
+            case 'FormResponse':
+              addStepFormPreview(resultEl, $(this).find('form'));
+              break;
             default:
               // nothing to do
               break;
@@ -845,6 +848,9 @@ function importProtocolFromFile(
         break;
       case 'ResultText':
         json.resultText = textJson(stepElementNode.find('resultText'), folderIndex, resultGuid, 'results');
+        break;
+      case 'FormResponse':
+        json.form = formJson(stepElementNode.find('form'));
         break;
       default:
         // nothing to do

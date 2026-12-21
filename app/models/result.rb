@@ -17,11 +17,12 @@ class Result < ResultBase
   delegate :team, to: :my_module
 
   scope :archived_or_having_archived, lambda {
-    with_elements = left_outer_joins(:result_texts, :assets, :tables)
+    with_elements = left_outer_joins(:result_texts, :assets, :tables, :form_responses)
     with_elements.archived.or(
       with_elements.where(result_texts: { archived: true })
                   .or(with_elements.where(assets: { archived: true }))
                   .or(with_elements.where(tables: { archived: true }))
+                  .or(with_elements.where(form_responses: { archived: true }))
     ).distinct
   }
 
@@ -53,6 +54,16 @@ class Result < ResultBase
       text_sql = unscoped_readable_results.joins(:result_texts).where_attributes_like(ResultText::SEARCHABLE_ATTRIBUTES, query).to_sql
 
       table_sql = unscoped_readable_results.joins(result_tables: :table).where_attributes_like(Table::SEARCHABLE_ATTRIBUTES, query).to_sql
+
+      form_field_value_sql = unscoped_readable_results.joins(form_responses: :form_field_values)
+                                                      .where_attributes_like(FormFieldValue::SEARCHABLE_ATTRIBUTES, query)
+                                                      .to_sql
+
+      form_sql = unscoped_readable_results.joins(form_responses: :form).where_attributes_like(Form::SEARCHABLE_ATTRIBUTES, query).to_sql
+
+      form_field_sql = unscoped_readable_results.joins(form_responses: { form: :form_fields })
+                                                .where_attributes_like(FormField::SEARCHABLE_ATTRIBUTES, query)
+                                                .to_sql
     else
       text_sql = unscoped_readable_results.joins(:result_texts)
                                           .where(result_texts: { archived: false })
@@ -63,11 +74,29 @@ class Result < ResultBase
                                            .where(tables: { archived: false })
                                            .where_attributes_like(Table::SEARCHABLE_ATTRIBUTES, query)
                                            .to_sql
+
+      form_field_value_sql = unscoped_readable_results.joins(form_responses: :form_field_values)
+                                                      .where(form_responses: { archived: false })
+                                                      .where_attributes_like(FormFieldValue::SEARCHABLE_ATTRIBUTES, query)
+                                                      .to_sql
+
+      form_sql = unscoped_readable_results.joins(form_responses: :form)
+                                          .where(form_responses: { archived: false })
+                                          .where_attributes_like(Form::SEARCHABLE_ATTRIBUTES, query)
+                                          .to_sql
+
+      form_field_sql = unscoped_readable_results.joins(form_responses: { form: :form_fields })
+                                                .where(form_responses: { archived: false })
+                                                .where_attributes_like(FormField::SEARCHABLE_ATTRIBUTES, query)
+                                                .to_sql
     end
 
     comment_sql = unscoped_readable_results.joins(:result_comments).where_attributes_like(ResultComment::SEARCHABLE_ATTRIBUTES, query).to_sql
 
-    unscoped.from("(#{text_sql} UNION #{table_sql} UNION #{comment_sql}) AS results", :results)
+    unscoped.from(
+      "(#{text_sql} UNION #{table_sql} UNION #{comment_sql} UNION #{form_field_value_sql} UNION #{form_sql} UNION #{form_field_sql}) AS results",
+      :results
+    )
   end
 
   def self.readable_by_user(user, teams)
@@ -81,11 +110,11 @@ class Result < ResultBase
   end
 
   def archived_elements
-    result_texts.archived + tables.archived
+    result_texts.archived + tables.archived + form_responses.archived
   end
 
   def has_archived_element?
-    result_texts.archived.any? || tables.archived.any?
+    result_texts.archived.any? || tables.archived.any? || form_responses.archived.any?
   end
 
   def parent

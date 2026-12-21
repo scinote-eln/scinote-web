@@ -55,13 +55,24 @@ module BreadcrumbsHelper
       subject = step
     when FormResponse
       form_parent = subject.parent
-      if form_parent.is_a?(Step)
+      case form_parent
+      when Step
         parent = form_parent.protocol
         if subject.archived? || form_parent.archived?
           url = archive_my_module_path(parent.my_module, step_id: form_parent.id, mode: :steps, anchor: anchor)
         else
           url = protocols_my_module_path(parent.my_module, step_id: form_parent.id, mode: :steps, anchor: anchor)
         end
+      when ResultTemplate
+        parent = form_parent.protocol
+        url = protocol_result_templates_path(parent, result_id: form_parent.id, anchor: anchor)
+      when Result
+        parent = form_parent.my_module
+        url = if subject.archived? || form_parent.archived?
+                archive_my_module_path(form_parent.my_module, result_id: form_parent.id, mode: :results, anchor: anchor)
+              else
+                my_module_results_path(form_parent.my_module, result_id: form_parent.id, anchor: anchor)
+              end
       end
       subject = form_parent
     when Table

@@ -21,6 +21,13 @@ Canaid::Permissions.register_for(FormResponse) do
       next false if form_response.archived?
 
       parent.protocol.my_module.permission_granted?(user, FormResponsePermissions::SUBMIT)
+    when Result
+      next false if parent.my_module.archived_branch?
+      next false unless form_response.status_pending?
+      next false if parent.archived?
+      next false if form_response.archived?
+
+      parent.my_module.permission_granted?(user, FormResponsePermissions::SUBMIT)
     end
   end
 
@@ -35,6 +42,13 @@ Canaid::Permissions.register_for(FormResponse) do
       next false if form_response.archived?
 
       parent.protocol.my_module.permission_granted?(user, FormResponsePermissions::RESET)
+    when Result
+      next false if parent.my_module.archived_branch?
+      next false unless form_response.status_submitted?
+      next false if parent.archived?
+      next false if form_response.archived?
+
+      parent.my_module.permission_granted?(user, FormResponsePermissions::RESET)
     end
   end
 end

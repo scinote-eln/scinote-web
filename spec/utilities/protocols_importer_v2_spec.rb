@@ -166,6 +166,50 @@ describe ProtocolsImporterV2 do
       expect(protocol.steps.find_by(name: 'First step').form_responses).to be_empty
     end
 
+    context 'with a form in a result template' do
+      let(:imported_result) { protocol.results.find_by(name: 'Result template') }
+
+      before do
+        protocol_json['resultTemplates']['0']['resultElements']['2'] =
+          { 'type' => 'FormResponse', 'form' => { 'id' => form.id }, 'locked' => true }
+      end
+
+      it 'creates a pending form response with a result orderable element after the other elements' do
+        form_response = imported_result.form_responses.sole
+
+        expect(form_response).to have_attributes(form: form, created_by: user, status: 'pending')
+        expect(form_response.result).to eq imported_result
+        expect(form_response.result_orderable_element).to have_attributes(result_id: imported_result.id, position: 2)
+        expect(imported_result.result_orderable_elements.order(:position).map(&:orderable_type))
+          .to eq %w(ResultText ResultTable FormResponse)
+      end
+
+      it 'locks the form when content locking is enabled' do
+        allow(Protocol).to receive(:content_locking_enabled?).and_return(true)
+
+        expect(imported_result.form_responses.sole.locked).to be true
+      end
+
+      it 'does not lock the form when content locking is disabled' do
+        allow(Protocol).to receive(:content_locking_enabled?).and_return(false)
+
+        expect(imported_result.form_responses.sole.locked).to be false
+      end
+
+      it 'skips an unknown form id' do
+        protocol_json['resultTemplates']['0']['resultElements']['2']['form']['id'] = -1
+
+        expect(imported_result.form_responses).to be_empty
+        expect(imported_result.result_orderable_elements.count).to eq 2
+      end
+
+      it 'skips an unpublished form' do
+        form.update!(published_on: nil)
+
+        expect(imported_result.form_responses).to be_empty
+      end
+    end
+
     it 'renames a too long protocol name' do
       protocol_json['name'] = 'n' * (Constants::NAME_MAX_LENGTH + 20)
 

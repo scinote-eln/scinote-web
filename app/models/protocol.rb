@@ -192,6 +192,12 @@ class Protocol < ApplicationRecord
         #{unscoped_readable_protocols.joins(results: :result_texts).where_attributes_like(ResultText::SEARCHABLE_ATTRIBUTES, query).to_sql}
         UNION ALL
         #{unscoped_readable_protocols.joins(results: { result_tables: :table }).where_attributes_like(Table::SEARCHABLE_ATTRIBUTES, query).to_sql}
+        UNION ALL
+        #{unscoped_readable_protocols.joins(results: { form_responses: :form_field_values }).where_attributes_like(FormFieldValue::SEARCHABLE_ATTRIBUTES, query).to_sql}
+        UNION ALL
+        #{unscoped_readable_protocols.joins(results: { form_responses: :form }).where_attributes_like(Form::SEARCHABLE_ATTRIBUTES, query).to_sql}
+        UNION ALL
+        #{unscoped_readable_protocols.joins(results: { form_responses: { form: :form_fields } }).where_attributes_like(FormField::SEARCHABLE_ATTRIBUTES, query).to_sql}
         "
 
       unless options[:in_repository]

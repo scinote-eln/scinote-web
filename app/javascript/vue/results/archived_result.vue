@@ -157,6 +157,7 @@
 import axios from '../../packs/custom_axios.js';
 import Table from '../shared/content/table.vue';
 import ResultText from '../shared/content/text.vue';
+import FormResponse from '../shared/content/form_response.vue';
 import Attachments from '../shared/content/attachments.vue';
 import InlineEdit from '../shared/inline_edit.vue';
 import MenuDropdown from '../shared/menu_dropdown.vue';
@@ -182,6 +183,7 @@ export default {
   components: {
     Table,
     ResultText,
+    FormResponse,
     Attachments,
     InlineEdit,
     MenuDropdown,

@@ -84,6 +84,8 @@ module ProtocolsExporterV2
           xml << result_text_xml(element)
         when ResultTable
           xml << table_xml(element.table)
+        when FormResponse
+          xml << form_xml(element.form)
         end
         xml << "</resultElement>\n"
       end
