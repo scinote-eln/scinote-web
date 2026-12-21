@@ -2010,6 +2010,7 @@ en:
       generating: "Generating report"
       cretated: "Created: %{date}"
       empty_page: "This page is intentionally blank."
+      attachment_pagination: "Page %{page} of %{total}"
       delete:
         title: "Delete report %{name}"
         description_html: "You are trying to delete a report.<br><br>This action cannot be undone."
@@ -2041,8 +2042,8 @@ en:
               label: "Footer"
               display_attachment_references: "Display attachment references"
               add_reference_page_numbers: "Add page numbers for attachment references"
-              display_attachment_groups: "Display the attachment groups"
-              add_group_numeration: "Add numeration after attachment groups"
+              add_attachment_pagination: "Add attachment pagination"
+              attachment_pagination_hint: "(X of Y)"
               blank_page_after_group: "Add a blank page after attachment group"
         third_step:
           description: "Header and footer will appear on each page of the attachment section. If left empty, no header and footer will be added."

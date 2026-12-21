@@ -70,8 +70,7 @@ export default {
         header: '',
         display_attachment_references: false,
         add_reference_page_numbers: false,
-        display_attachment_groups: false,
-        add_group_numeration: false,
+        add_attachment_pagination: false,
         add_blank_page_after_group: false
       }
     };

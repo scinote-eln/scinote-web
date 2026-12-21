@@ -115,7 +115,7 @@ describe MyModuleReportsController, type: :controller do
     let(:params) do
       { my_module_id: my_module.id, report_template_id: report_template.id, header: 'Head',
         display_attachment_references: 'true', add_reference_page_numbers: 'false',
-        display_attachment_groups: 'true', add_group_numeration: 'true', add_blank_page_after_group: 'false',
+        add_attachment_pagination: 'true', add_blank_page_after_group: 'false',
         asset_groups: [{ type: 'step', id: '1', asset_ids: %w(1 2) }] }
     end
 
@@ -133,7 +133,7 @@ describe MyModuleReportsController, type: :controller do
                                         created_by: user, report_template_id: report_template.id)
       expect(report.params).to include(
         'header' => 'Head', 'display_attachment_references' => 'true', 'add_reference_page_numbers' => 'false',
-        'display_attachment_groups' => 'true', 'add_group_numeration' => 'true', 'add_blank_page_after_group' => 'false',
+        'add_attachment_pagination' => 'true', 'add_blank_page_after_group' => 'false',
         'asset_groups' => [{ 'type' => 'step', 'id' => '1', 'asset_ids' => %w(1 2) }]
       )
     end

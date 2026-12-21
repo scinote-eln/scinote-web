@@ -13,9 +13,11 @@ module MyModuleReports
       @header_text = analytical_report.params['header']
       @display_attachment_references = analytical_report.params['display_attachment_references']
       @add_reference_page_numbers = analytical_report.params['add_reference_page_numbers']
-      @display_attachment_groups = analytical_report.params['display_attachment_groups']
-      @add_group_numeration = analytical_report.params['add_group_numeration']
+      @add_attachment_pagination = analytical_report.params['add_attachment_pagination']
       @add_blank_page = analytical_report.params['add_blank_page_after_group']
+      @current_page = 0
+      @total_pages = 0
+      @pdf_infos = {}
 
       @tempfiles = []
     end
@@ -23,30 +25,14 @@ module MyModuleReports
     def generate!
       load_report!
 
-      @asset_groups.each do |asset_group|
-        group_type, asset_ids = asset_group.values_at('type', 'asset_ids')
+      asset_groups = @asset_groups.filter_map { |asset_group| readable_assets_for(asset_group).presence }
+      @total_pages = count_total_pages(asset_groups) if @add_attachment_pagination
 
-        assets, parents = case group_type
-                          when 'step'
-                            [@my_module.assets_in_steps.with_active_step, @my_module.steps]
-                          when 'result'
-                            [@my_module.assets_in_results.with_active_result, @my_module.results]
-                          else
-                            next
-                          end
-
-        readable_assets = assets.pdfs.active
-                                .in_order_of(:id, asset_ids)
-                                .select { |asset| can_read_asset?(@user, asset) }
-        next if readable_assets.empty?
-
-        footer_text = parents.where(id: asset_group['id']).pick(:name).to_s
-        footer_text = "#{footer_text}_" if @add_group_numeration
+      asset_groups.each do |readable_assets|
         last_index = readable_assets.size - 1
-        current_page = 0
 
         readable_assets.each_with_index do |asset, i|
-          current_page = process_asset!(asset, footer_text, current_page, i == last_index)
+          process_asset!(asset, i == last_index)
         end
       end
 
@@ -59,6 +45,32 @@ module MyModuleReports
 
     private
 
+    def readable_assets_for(asset_group)
+      assets = case asset_group['type']
+               when 'step'
+                 @my_module.assets_in_steps.with_active_step
+               when 'result'
+                 @my_module.assets_in_results.with_active_result
+               else
+                 return []
+               end
+
+      assets.pdfs.active
+            .in_order_of(:id, asset_group['asset_ids'])
+            .select { |asset| can_read_asset?(@user, asset) }
+    end
+
+    def count_total_pages(asset_groups)
+      attachment_pages = asset_groups.flatten.sum do |asset|
+        asset.blob.open { |tempfile| asset_pdf_info(asset, tempfile.path).first }
+      rescue StandardError => e
+        raise e.exception("#{e.message} (asset_id: #{asset.id})")
+      end
+      blank_pages = @add_blank_page ? asset_groups.size : 0
+
+      attachment_pages + blank_pages
+    end
+
     def load_report!
       @original_filename = @analytical_report.report.filename.to_s
       report_tempfile = new_tempfile(File.basename(@original_filename, '.*'), File.extname(@original_filename))
@@ -68,19 +80,19 @@ module MyModuleReports
       @report = report_tempfile.path
     end
 
-    def process_asset!(asset, footer_text, current_page, last_asset)
+    def process_asset!(asset, last_asset)
       asset.blob.open do |tempfile|
-        pages, format, orientation = pdf_info(tempfile.path)
+        pages, format, orientation = asset_pdf_info(asset, tempfile.path)
         content_path = tempfile.path
 
-        if @header_text.present? || @display_attachment_references || @display_attachment_groups
-          file_name = SmartAnnotations::TextPreview.text(nil, 'file', asset, add_prefix_type: true) if @display_attachment_references
+        if @header_text.present? || @display_attachment_references || @add_attachment_pagination
+          file_name = SmartAnnotations::TextPreview.text(nil, 'file', asset) if @display_attachment_references
           file_name = "#{file_name}_p" if @add_reference_page_numbers
 
           page_entries = Array.new(pages) do |i|
             {
               header: @header_text,
-              group_footer: @display_attachment_groups ? footer(footer_text, @add_group_numeration, current_page + i + 1) : '',
+              pagination_footer: @add_attachment_pagination ? pagination(@current_page + i + 1) : '',
               reference_footer: @display_attachment_references ? footer(file_name, @add_reference_page_numbers, i + 1) : ''
             }
           end
@@ -89,13 +101,16 @@ module MyModuleReports
           content_path = overlay_watermark(content_path, watermark_path)
         end
 
-        current_page += pages
-        content_path = add_blank_page(content_path, footer_text, current_page, format, orientation) if last_asset && @add_blank_page
+        @current_page += pages
+        content_path = add_blank_page(content_path, format, orientation) if last_asset && @add_blank_page
         @report = merge_pdf_files(@report, content_path)
-        current_page
       end
     rescue StandardError => e
       raise e.exception("#{e.message} (asset_id: #{asset.id})")
+    end
+
+    def asset_pdf_info(asset, path)
+      @pdf_infos[asset.id] ||= pdf_info(path)
     end
 
     def pdf_info(path)
@@ -146,7 +161,7 @@ module MyModuleReports
       ODFReport::Report.new(template_path.to_s) do |report|
         report.add_field :REPORT_HEADER, page_entry[:header]
         report.add_field :REPORT_FOOTER_REFERENCE, page_entry[:reference_footer]
-        report.add_field :REPORT_FOOTER_GROUP, page_entry[:group_footer]
+        report.add_field :REPORT_FOOTER_PAGINATION, page_entry[:pagination_footer]
       end.generate(filled_odt.path)
 
       filled_odt
@@ -185,20 +200,26 @@ module MyModuleReports
       merged_file.path
     end
 
-    def add_blank_page(content_path, footer_text, current_page, format, orientation)
+    def add_blank_page(content_path, format, orientation)
       blank_path = Rails.root.join('app/assets/report_templates', "#{format}_#{orientation}_empty_page.pdf").to_s
       raise ArgumentError, "Missing blank page template: #{format}_#{orientation}" unless File.exist?(blank_path)
 
-      if @header_text.present? || @display_attachment_groups
+      @current_page += 1
+
+      if @header_text.present? || @add_attachment_pagination
         page_entry = {
           header: @header_text,
-          group_footer: @display_attachment_groups ? footer(footer_text, @add_group_numeration, current_page + 1) : '',
+          pagination_footer: @add_attachment_pagination ? pagination(@current_page) : '',
           reference_footer: ''
         }
         blank_path = overlay_watermark(blank_path, render_watermark([page_entry], format, orientation))
       end
 
       merge_pdf_files(content_path, blank_path)
+    end
+
+    def pagination(page)
+      I18n.t('my_modules.reports.attachment_pagination', page: page, total: @total_pages)
     end
 
     def footer(footer_text, add_numarization, index)
