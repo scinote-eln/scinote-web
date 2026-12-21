@@ -28,8 +28,8 @@
               data-e2e="e2e-TX-invItems-addTextModal-textArea"
             ></textarea>
           </div>
-          <div v-else ref="textContainer" class="[&_.atwho-user-container]:!whitespace-normal whitespace-pre-wrap">
-            <span data-e2e="e2e-TX-invItems-addTextModal-textArea">{{ textValue }}</span>
+          <div v-else class="[&_.atwho-user-container]:!whitespace-normal whitespace-pre-wrap break-words">
+            <span data-e2e="e2e-TX-invItems-addTextModal-textArea"><TextWithLinks :text="textValue" /></span>
           </div>
         </div>
         <div class="modal-footer">
@@ -70,9 +70,13 @@
 <script>
 
 import modalMixin from '../../shared/modal_mixin';
+import TextWithLinks from '../../shared/text_with_links.vue';
 
 export default {
   name: 'TextCellModal',
+  components: {
+    TextWithLinks
+  },
   props: {
     colDef: Object,
     row: Object,
@@ -127,9 +131,6 @@ export default {
   mixins: [modalMixin],
   methods: {
     initContent() {
-      if (this.$refs.textContainer) {
-        window.renderElementSmartAnnotations(this.$refs.textContainer, 'span');
-      }
       if (this.$refs.input) {
         SmartAnnotation.init($(this.$refs.input), false);
         this.$refs.input.focus();
