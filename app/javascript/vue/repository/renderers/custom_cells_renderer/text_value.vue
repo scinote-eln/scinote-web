@@ -11,7 +11,7 @@
           <span v-else
                 class="cursor-pointer line-clamp-1 leading-[unset] truncate grow"
                 @click="showTextCellModal">
-            {{ textValue }}
+            <TextWithLinks :text="textValue" />
           </span>
           <div v-if="canManage"
                class="shrink-0 cursor-pointer"
@@ -41,12 +41,14 @@
 <script>
 import MandatoryError from './shared/mandatory_error.vue';
 import mandatoryCellMixin from './mixins/mandatory_cell.js';
+import TextWithLinks from '../../../shared/text_with_links.vue';
 
 export default {
   name: 'TextCellRenderer',
   mixins: [mandatoryCellMixin],
   components: {
-    MandatoryError
+    MandatoryError,
+    TextWithLinks
   },
   props: {
     params: {
@@ -54,7 +56,10 @@ export default {
     }
   },
   mounted() {
-    window.renderElementSmartAnnotations(this.$refs.descripitonBox, 'span');
+    // plain text value renders its own smart annotations (TextWithLinks)
+    if (this.sanitizedTextValue) {
+      window.renderElementSmartAnnotations(this.$refs.descripitonBox, 'span');
+    }
   },
   computed: {
     textValue() {
