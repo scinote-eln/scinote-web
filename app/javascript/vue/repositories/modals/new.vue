@@ -55,7 +55,7 @@
                 </template>
               </div>
             </div>
-            <div class="flex gap-2 items-center">
+            <div v-if="integrityEnabled" class="flex gap-2 items-center">
               <div class="sci-checkbox-container">
                 <input type="checkbox"
                        class="sci-checkbox"
@@ -65,7 +65,7 @@
               </div>
               <span>{{ i18n.t('repositories.index.modal_create.enforce_unique_item_names') }}</span>
             </div>
-            <div v-if="enforceUniqueItemNames" class="flex flex-col gap-2 pl-7 -mt-2">
+            <div v-if="integrityEnabled && enforceUniqueItemNames" class="flex flex-col gap-2 pl-7 -mt-2">
               <label v-for="option in caseOptions" :key="option.value"
                      class="flex items-center gap-2 mb-0 font-normal cursor-pointer">
                 <span class="sci-radio-container">
@@ -142,6 +142,7 @@ export default {
       submitting: false,
       repositoryTemplates: [],
       repositoryTemplate: null,
+      integrityEnabled: !!GLOBAL_CONSTANTS.INVENTORY_INTEGRITY_ENABLED,
       enforceUniqueItemNames: false,
       uniqueItemNamesCaseSensitive: true,
       showColumnInfo: false,
@@ -186,8 +187,8 @@ export default {
         repository: {
           name: this.name,
           repository_template_id: this.repositoryTemplate,
-          enforce_unique_item_names: this.enforceUniqueItemNames,
-          unique_item_names_case_sensitive: this.enforceUniqueItemNames && this.uniqueItemNamesCaseSensitive,
+          enforce_unique_item_names: this.integrityEnabled && this.enforceUniqueItemNames,
+          unique_item_names_case_sensitive: this.integrityEnabled && this.enforceUniqueItemNames && this.uniqueItemNamesCaseSensitive,
           default_public_user_role_id: this.defaultRole
         }
       }).then((response) => {

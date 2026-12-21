@@ -63,7 +63,7 @@
                 <div v-if="columnType(element)" class="text-sn-grey shrink-0" :data-e2e="'e2e-TX-manageColumnsModal-'+element.field+'-columnType'">
                   {{ columnType(element) }}
                 </div>
-                <i v-if="element.field === 'name' && canEditNameColumn"
+                <i v-if="element.field === 'name' && canEditNameColumn && integrityEnabled"
                    class="sn-icon sn-icon-edit cursor-pointer tw-hidden group-hover:block"
                    :data-e2e="'e2e-BT-manageColumnsModal-'+element.field+'-edit'"
                    @click="$emit('edit', element)"></i>
@@ -134,7 +134,8 @@ export default {
     return {
       currentTableState: {},
       columnsList: [],
-      reordering: false
+      reordering: false,
+      integrityEnabled: !!GLOBAL_CONSTANTS.INVENTORY_INTEGRITY_ENABLED
     };
   },
   created() {
@@ -161,7 +162,7 @@ export default {
       return !!column.cellRendererParams?.columnId;
     },
     canBeMandatory(column) {
-      return this.isManageable(column) && column.cellRendererParams.columnDataType !== 'RepositoryStockValue';
+      return this.integrityEnabled && this.isManageable(column) && column.cellRendererParams.columnDataType !== 'RepositoryStockValue';
     },
     isMandatory(column) {
       return !!(this.mandatoryColumns[column.field] ?? column.cellRendererParams?.mandatory);

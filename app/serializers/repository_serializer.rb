@@ -11,6 +11,10 @@ class RepositorySerializer < ActiveModel::Serializer
     object.repository_columns.pluck(:id, :name, :data_type, :mandatory)
   end
 
+  def enforce_table_state
+    RepositoryBase.inventory_integrity_enabled? && object.enforce_table_state
+  end
+
   def has_active_reminders
     object.has_reminders? && object.repository_rows.with_active_reminders(object, current_user).any?
   end

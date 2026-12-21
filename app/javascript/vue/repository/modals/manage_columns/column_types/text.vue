@@ -1,5 +1,6 @@
 <template>
   <UniqueEntriesPanel
+    v-if="integrityEnabled"
     v-model:enforce="enforceUnique"
     v-model:caseSensitive="caseSensitive"
     :title="i18n.t('repositories.unique_entries.title')"
@@ -20,6 +21,7 @@ export default {
     const metadata = this.column?.cellRendererParams?.metadata || {};
 
     return {
+      integrityEnabled: !!GLOBAL_CONSTANTS.INVENTORY_INTEGRITY_ENABLED,
       enforceUnique: !!this.column?.cellRendererParams?.enforceUnique,
       caseSensitive: metadata.unique_case_sensitive !== false
     };
@@ -32,6 +34,8 @@ export default {
       return true;
     },
     payload() {
+      if (!this.integrityEnabled) return {};
+
       return { enforce_unique: this.enforceUnique, unique_case_sensitive: this.caseSensitive };
     }
   }

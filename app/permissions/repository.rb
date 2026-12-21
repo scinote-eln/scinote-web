@@ -153,7 +153,7 @@ Canaid::Permissions.register_for(Repository) do
   end
 
   can :manage_repository_enforce_state do |user, repository|
-    repository.permission_granted?(user, RepositoryPermissions::ENFORCE_TABLE_STATE)
+    RepositoryBase.inventory_integrity_enabled? && repository.permission_granted?(user, RepositoryPermissions::ENFORCE_TABLE_STATE)
   end
 
   # Equipment booking: view/create/manage

@@ -16,8 +16,6 @@ module RepositoryRows
     end
 
     def call
-      return [] unless RepositoryBase.inventory_integrity_enabled?
-
       mandatory_columns.reject { |column| filled?(column) }
     end
 

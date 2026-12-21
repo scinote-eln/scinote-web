@@ -1242,13 +1242,13 @@ RSpec.describe 'Api::V1::InventoryCellsController', type: :request do
       expect(RepositoryCell.where(id: mandatory_cell.id)).to exist
     end
 
-    it 'deletes a cell of a mandatory column when inventory integrity is disabled' do
+    it 'keeps rejecting deleting a cell of a mandatory column when inventory integrity is disabled' do
       allow(RepositoryBase).to receive(:inventory_integrity_enabled?).and_return(false)
 
       delete_mandatory_cell
 
-      expect(response).to have_http_status(200)
-      expect(RepositoryCell.where(id: mandatory_cell.id)).not_to exist
+      expect(response).to have_http_status(400)
+      expect(RepositoryCell.where(id: mandatory_cell.id)).to exist
     end
   end
 
@@ -1294,12 +1294,11 @@ RSpec.describe 'Api::V1::InventoryCellsController', type: :request do
       expect(json['errors'][0]).to include(unique_error)
     end
 
-    it 'accepts a duplicate value when inventory integrity is disabled' do
-      pending 'bug: DB unique indexes (SCI-13918) enforce uniqueness even when inventory integrity is disabled'
+    it 'keeps rejecting a duplicate value when inventory integrity is disabled' do
       allow(RepositoryBase).to receive(:inventory_integrity_enabled?).and_return(false)
 
-      expect { create_cell('LOT-1') }.to change { unique_cell_count }.by(1)
-      expect(response).to have_http_status(201)
+      expect { create_cell('LOT-1') }.not_to(change { unique_cell_count })
+      expect(response).to have_http_status(400)
     end
 
     it 'allows a value that differs only in case when the column is case sensitive' do

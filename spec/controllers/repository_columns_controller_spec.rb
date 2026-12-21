@@ -33,6 +33,31 @@ describe RepositoryColumnsController, type: :controller do
   end
 
   describe 'extra coverage' do
+    describe 'PUT update_mandatory' do
+      let(:action) do
+        put :update_mandatory, params: { repository_id: repository.id, id: text_column.id, mandatory: true },
+                               format: :json
+      end
+
+      it 'marks the column as mandatory' do
+        action
+
+        expect(response).to have_http_status(:ok)
+        expect(text_column.reload.mandatory).to be true
+      end
+
+      context 'when inventory integrity is disabled' do
+        before { allow(RepositoryBase).to receive(:inventory_integrity_enabled?).and_return(false) }
+
+        it 'returns forbidden' do
+          action
+
+          expect(response).to have_http_status(:forbidden)
+          expect(text_column.reload.mandatory).to be false
+        end
+      end
+    end
+
     render_views
 
     let!(:viewer_role) { UserRole.find_by(name: I18n.t('user_roles.predefined.viewer')) || create(:viewer_role) }
