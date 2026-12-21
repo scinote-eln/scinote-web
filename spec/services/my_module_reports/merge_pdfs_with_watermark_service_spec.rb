@@ -20,16 +20,14 @@ RSpec.describe MyModuleReports::MergePdfsWithWatermarkService do
       'header' => header_text,
       'display_attachment_references' => display_references,
       'add_reference_page_numbers' => reference_numbering,
-      'display_attachment_groups' => display_groups,
-      'add_group_numeration' => group_numbering,
+      'add_attachment_pagination' => pagination,
       'add_blank_page_after_group' => blank_page
     }
   end
   let(:header_text) { nil }
   let(:display_references) { false }
   let(:reference_numbering) { false }
-  let(:display_groups) { false }
-  let(:group_numbering) { false }
+  let(:pagination) { false }
   let(:blank_page) { false }
   let(:acting_user) { user }
   let(:step_group) { { 'type' => 'step', 'id' => step.id, 'asset_ids' => [asset_a.id] } }
@@ -298,20 +296,19 @@ RSpec.describe MyModuleReports::MergePdfsWithWatermarkService do
 
   describe 'watermark' do
     let(:asset_groups) { [step_group] }
-    let(:group_footers) { odt_fields.select { |name, _| name == :REPORT_FOOTER_GROUP }.map(&:last) }
+    let(:pagination_footers) { odt_fields.select { |name, _| name == :REPORT_FOOTER_PAGINATION }.map(&:last) }
     let(:reference_footers) { odt_fields.select { |name, _| name == :REPORT_FOOTER_REFERENCE }.map(&:last) }
     let(:header_texts) { odt_fields.select { |name, _| name == :REPORT_HEADER }.map(&:last) }
-    let(:file_tag) { I18n.t('atwho.tags.file') }
 
-    context 'with header and group footer' do
+    context 'with header and pagination' do
       let(:header_text) { 'Confidential' }
-      let(:display_groups) { true }
+      let(:pagination) { true }
 
       it 'renders one watermark page per pdf page and overlays the merged watermark on the asset' do
         service.generate!
 
         expect(header_texts).to eq %w(Confidential Confidential)
-        expect(group_footers).to eq ['Step with files', 'Step with files']
+        expect(pagination_footers).to eq ['Page 1 of 2', 'Page 2 of 2']
         expect(reference_footers).to eq ['', '']
         expect(Reports::ConvertFileFormatService).to have_received(:convert_batch).once
         expect(united.first).to eq %w(WM1 WM2)
@@ -320,42 +317,51 @@ RSpec.describe MyModuleReports::MergePdfsWithWatermarkService do
         expect(qpdf[4]).to eq '--'
         expect(attached_content).to eq 'REPORT|overlay(A,WM1|WM2)'
       end
+    end
 
-      it 'uses the name of the result for a result group' do
-        result_group['asset_ids'] = [asset_b.id]
-        asset_groups.replace([result_group])
+    context 'with pagination across several assets and groups' do
+      let(:pagination) { true }
+      let(:step_group) { { 'type' => 'step', 'id' => step.id, 'asset_ids' => [asset_a.id, asset_c.id] } }
+      let(:asset_groups) { [step_group, result_group] }
+
+      it 'numbers the pages continuously over all attachments' do
         service.generate!
-        expect(group_footers).to eq ['Result with files', 'Result with files']
+        expect(pagination_footers).to eq (1..6).map { |i| "Page #{i} of 6" }
+        expect(header_texts).to eq [nil] * 6
+        expect(commands_named('pdfinfo').size).to eq 3
+        expect(attached_content).to eq 'REPORT|overlay(A,WM1|WM2)|overlay(C,WM1|WM2)|overlay(B,WM1|WM2)'
+      end
+
+      it 'leaves ids that do not belong to the group out of the total' do
+        result_group['asset_ids'] = [asset_a.id]
+        service.generate!
+        expect(pagination_footers).to eq (1..4).map { |i| "Page #{i} of 4" }
       end
     end
 
-    context 'with group numeration' do
-      let(:display_groups) { true }
-      let(:group_numbering) { true }
-      let(:step_group) { { 'type' => 'step', 'id' => step.id, 'asset_ids' => [asset_a.id, asset_c.id] } }
+    context 'without pagination' do
+      let(:header_text) { 'H' }
 
-      it 'continues the page index across the assets of a group' do
+      it 'leaves the pagination footer empty and does not count pages upfront' do
         service.generate!
-        expect(group_footers).to eq (1..4).map { |i| "Step with files_#{i}" }
-        expect(header_texts).to eq [nil] * 4
-        expect(attached_content).to eq 'REPORT|overlay(A,WM1|WM2)|overlay(C,WM1|WM2)'
+        expect(pagination_footers).to eq ['', '']
+        expect(commands_named('pdfinfo').size).to eq 1
       end
     end
 
     context 'with attachment references' do
       let(:display_references) { true }
 
-      it 'shows the file name as the reference footer and no group footer' do
+      it 'shows the file name without a type prefix as the reference footer and no pagination' do
         service.generate!
-        expect(reference_footers).to eq ["#{file_tag}a.pdf_FL#{asset_a.id}", "#{file_tag}a.pdf_FL#{asset_a.id}"]
-      
-        expect(group_footers).to eq ['', '']
+        expect(reference_footers).to eq ["a.pdf_FL#{asset_a.id}", "a.pdf_FL#{asset_a.id}"]
+        expect(pagination_footers).to eq ['', '']
       end
 
       it 'prefers the file title' do
         asset_a.update_columns(file_title: 'Gel image')
         service.generate!
-        expect(reference_footers).to eq ["#{file_tag}Gel image_FL#{asset_a.id}", "#{file_tag}Gel image_FL#{asset_a.id}"]
+        expect(reference_footers).to eq ["Gel image_FL#{asset_a.id}", "Gel image_FL#{asset_a.id}"]
       end
 
       context 'with page numbers' do
@@ -363,7 +369,7 @@ RSpec.describe MyModuleReports::MergePdfsWithWatermarkService do
 
         it 'appends the page number of the file' do
           service.generate!
-          expect(reference_footers).to eq ["#{file_tag}a.pdf_FL#{asset_a.id}_p1", "#{file_tag}a.pdf_FL#{asset_a.id}_p2"]
+          expect(reference_footers).to eq ["a.pdf_FL#{asset_a.id}_p1", "a.pdf_FL#{asset_a.id}_p2"]
         end
       end
     end
@@ -374,13 +380,13 @@ RSpec.describe MyModuleReports::MergePdfsWithWatermarkService do
       it 'renders the header without footers' do
         service.generate!
         expect(header_texts).to eq ['Top secret', 'Top secret']
-        expect(group_footers).to eq ['', '']
+        expect(pagination_footers).to eq ['', '']
         expect(reference_footers).to eq ['', '']
       end
     end
 
     context 'with a single page pdf' do
-      let(:display_groups) { true }
+      let(:pagination) { true }
       let(:pdfinfo_output) { "Pages: 1\nPage size: 612 x 792 pts (letter)\n" }
 
       it 'does not need to merge the watermark pages' do
@@ -393,15 +399,24 @@ RSpec.describe MyModuleReports::MergePdfsWithWatermarkService do
     context 'with a blank page after the group' do
       let(:blank_page) { true }
       let(:header_text) { 'H' }
-      let(:display_groups) { true }
-      let(:group_numbering) { true }
+      let(:pagination) { true }
 
-      it 'watermarks the blank page separately and numbers it after the last page' do
+      it 'watermarks the blank page separately and counts it in the pagination' do
         service.generate!
         expect(Reports::ConvertFileFormatService).to have_received(:convert_batch).twice
         expect(header_texts.size).to eq 3
-        expect(group_footers.last).to eq 'Step with files_3'
+        expect(pagination_footers).to eq ['Page 1 of 3', 'Page 2 of 3', 'Page 3 of 3']
         expect(attached_content).to eq 'REPORT|overlay(A,WM1|WM2)|overlay(BLANK,WM1)'
+      end
+
+      context 'with several groups' do
+        let(:asset_groups) { [step_group, result_group] }
+
+        it 'counts one blank page per group' do
+          service.generate!
+          expect(pagination_footers).to eq (1..6).map { |i| "Page #{i} of 6" }
+          expect(attached_content).to eq 'REPORT|overlay(A,WM1|WM2)|overlay(BLANK,WM1)|overlay(B,WM1|WM2)|overlay(BLANK,WM1)'
+        end
       end
     end
 

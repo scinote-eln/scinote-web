@@ -48,26 +48,17 @@
         </div>
       </div>
 
-      <div class="flex flex-col gap-3 bg-sn-super-light-grey p-3 rounded">
-        <div class="flex items-center gap-4">
-          <span class="sci-label font-semibold">{{ i18n.t('my_modules.reports.wizard.second_step.form.footer.display_attachment_groups') }}</span>
-          <div class="sci-toggle-checkbox-container">
-            <input type="checkbox"
-                  class="sci-toggle-checkbox"
-                  v-model="displayAttachmentGroups"
-                  data-e2e="e2e-TG-task-analyticalReport-generateReportModal-displayAttachmentGroups" />
-            <span class="sci-toggle-checkbox-label"></span>
-          </div>
-        </div>
-        <div v-if="displayAttachmentGroups" class="flex items-center gap-4">
-          <span class="sci-label">{{ i18n.t('my_modules.reports.wizard.second_step.form.footer.add_group_numeration') }}</span>
-          <div class="sci-toggle-checkbox-container">
-            <input type="checkbox"
-                  class="sci-toggle-checkbox"
-                  v-model="addGroupNumeration"
-                  data-e2e="e2e-TG-task-analyticalReport-generateReportModal-addGroupNumeration" />
-            <span class="sci-toggle-checkbox-label"></span>
-          </div>
+      <div class="flex items-center gap-4 bg-sn-super-light-grey p-3 rounded">
+        <span class="sci-label">
+          <span class="font-semibold">{{ i18n.t('my_modules.reports.wizard.second_step.form.footer.add_attachment_pagination') }}</span>
+          {{ i18n.t('my_modules.reports.wizard.second_step.form.footer.attachment_pagination_hint') }}
+        </span>
+        <div class="sci-toggle-checkbox-container">
+          <input type="checkbox"
+                class="sci-toggle-checkbox"
+                v-model="addAttachmentPagination"
+                data-e2e="e2e-TG-task-analyticalReport-generateReportModal-addAttachmentPagination" />
+          <span class="sci-toggle-checkbox-label"></span>
         </div>
       </div>
 
@@ -124,8 +115,7 @@ export default {
       header: '',
       displayAttachmentReferences: false,
       addReferencePageNumbers: false,
-      displayAttachmentGroups: false,
-      addGroupNumeration: false,
+      addAttachmentPagination: false,
       addBlankPageAfterGroup: false,
       submitting: false
     }
@@ -133,9 +123,6 @@ export default {
   watch: {
     displayAttachmentReferences(value) {
       this.addReferencePageNumbers = value;
-    },
-    displayAttachmentGroups(value) {
-      this.addGroupNumeration = value;
     }
   },
   computed: {
@@ -167,8 +154,7 @@ export default {
         header: this.header,
         display_attachment_references: this.displayAttachmentReferences,
         add_reference_page_numbers: this.displayAttachmentReferences && this.addReferencePageNumbers,
-        display_attachment_groups: this.displayAttachmentGroups,
-        add_group_numeration: this.displayAttachmentGroups && this.addGroupNumeration,
+        add_attachment_pagination: this.addAttachmentPagination,
         add_blank_page_after_group: this.addBlankPageAfterGroup
       }
 
