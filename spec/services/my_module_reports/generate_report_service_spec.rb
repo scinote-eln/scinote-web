@@ -350,6 +350,29 @@ RSpec.describe MyModuleReports::GenerateReportService do
       expect(texts_for(:PROTOCOL)).not_to include("<div>Obs</div><div>{{PROTOCOL}}</div>")
     end
 
+    it 'adds a result form to the result tag and fills its field tags from the latest values' do
+      form = create :form, team: team, created_by: user, last_modified_by: user, name: 'Result form'
+      field = create :form_field, form: form, created_by: user, position: 0, data: { type: 'TextField' }
+      form_response = create :form_response, :submitted, form: form, created_by: user, submitted_by: user,
+                                                         parent: new_result, step_orderable_element: nil
+      add_result_element(new_result, form_response, 0)
+      form_response.create_value!(user, field, 'first answer')
+      form_response.create_value!(user, field, 'latest answer')
+
+      generate
+
+      form_tag = tag('form_response', form_response.id)
+      result_tag = tag('result', new_result.id)
+      field_tag = I18n.t('protocols.report_template.data_inputs.codes.tag_form_field', form_id: form_response.id, id: field.id)
+      expect(texts_for(form_tag)).to include("<div>Result form</div><div>{{#{form_tag}}}</div>")
+      expect(texts_for(result_tag)).to include("<div>Result form</div><div>{{#{result_tag}}}</div>",
+                                               "<div>latest answer</div><div>{{#{result_tag}}}</div>")
+      expect(texts_for(result_tag)).not_to include("<div>first answer</div><div>{{#{result_tag}}}</div>")
+      expect(fields[field_tag]).to eq 'latest answer'
+      expect(fields[form_tag]).to eq ''
+      expect(texts_for(:PROTOCOL)).to be_empty
+    end
+
     it 'skips archived result elements' do
       result_text = create :result_text, result: new_result, name: 'Archived obs', text: '<p>x</p>'
       add_result_element(new_result, result_text, 0)

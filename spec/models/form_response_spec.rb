@@ -101,6 +101,20 @@ describe FormResponse, type: :model do
         expect(form_response.result_orderable_element).to be_nil
         expect(element_orderables(result)).to eq [result_text, new_form_response, result_table]
       end
+
+      it 'points the report templates of the task protocol at the new response and refreshes their previews' do
+        protocol = result.my_module.protocol
+        report_template = ReportTemplate.create!(name: 'Template', subject: protocol)
+        tag_service = instance_double(ProtocolReportTemplates::TagService, replace_form_response_tags: nil)
+        allow(ProtocolReportTemplates::TagService).to receive(:new).with(protocol).and_return(tag_service)
+        ActiveJob::Base.queue_adapter = :test
+
+        new_form_response = nil
+        expect { new_form_response = form_response.reset!(user) }
+          .to have_enqueued_job(ReportTemplates::ReportTemplatePreviewJob).with(report_template.id)
+
+        expect(tag_service).to have_received(:replace_form_response_tags).with(report_template, form_response, new_form_response)
+      end
     end
 
     describe '#duplicate' do

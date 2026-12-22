@@ -37,6 +37,16 @@ describe ProtocolReportTemplates::TagService do
       result: result, result_text: result_text, result_table: result_table.table }
   end
 
+  # Appends a form response with two fields as the last element of the given result
+  def add_result_form(result, suffix)
+    form = create :form, team: team, created_by: user, name: "Result form #{suffix}"
+    fields = Array.new(2) { |i| create :form_field, form: form, position: i, name: "Result field #{suffix}#{i}" }
+    response = create :form_response, form: form, created_by: user, parent: result, step_orderable_element: nil
+    result.result_orderable_elements.create!(position: result.result_orderable_elements.count, orderable: response)
+
+    { form: response, fields: fields }
+  end
+
   describe '#tags' do
     let!(:content) { build_content(protocol, 'A') }
     let(:tags) { service.tags }
@@ -92,6 +102,16 @@ describe ProtocolReportTemplates::TagService do
         { label: 'Result text A', tag: tag_for('result_text', content[:result_text].id), icon: 'sn-icon-result-text' },
         { label: 'Result table A', tag: tag_for('result_table', content[:result_table].id), icon: 'sn-icon-tables' }
       ]
+    end
+
+    it 'expands result form responses into the form and each of its fields' do
+      result_form = add_result_form(content[:result], 'A')
+      form_id = result_form[:form].id
+
+      expect(result_group[:inputs].drop(2)).to eq(
+        [{ label: 'Result form A', tag: tag_for('form_response', form_id), icon: 'sn-icon-forms' }] +
+        result_form[:fields].map { |field| { label: field.name, tag: "{{FORM_#{form_id}_FIELD_#{field.id}}}" } }
+      )
     end
 
     it 'only returns defaults for an empty protocol' do
@@ -170,6 +190,34 @@ describe ProtocolReportTemplates::TagService do
         expect(xml).to include(tag_for('step', dest[:step].id))
         expect(xml).to include("{{RESULT_#{src[:result].id}}}")
         expect(xml).not_to include(tag_for('result', dest[:result].id))
+      end
+
+      context 'with forms in results' do
+        let!(:src_result_form) { add_result_form(src[:result], 'src') }
+        let(:src_form_id) { src_result_form[:form].id }
+        let(:src_field_tag) { "{{FORM_#{src_form_id}_FIELD_#{src_result_form[:fields].last.id}}}" }
+        let(:src_text) { "{{FORM_#{src_form_id}}} #{src_field_tag}" }
+
+        it 'maps the result form and its field tags to the destination form' do
+          dest_result_form = add_result_form(dest[:result], 'dest')
+
+          service.replace_tags(source_template, dest_template, src_protocol)
+          xml = content_xml(dest_template)
+
+          expect(xml).to include(tag_for('form_response', dest_result_form[:form].id),
+                                 "{{FORM_#{dest_result_form[:form].id}_FIELD_#{dest_result_form[:fields].last.id}}}")
+          expect(xml).not_to include("{{FORM_#{src_form_id}}}", src_field_tag)
+        end
+
+        it 'falls back to the element tag when the result form pairs with another element type' do
+          other_text = create :result_text, result: dest[:result], name: 'Other text'
+          dest[:result].result_orderable_elements.create!(position: 2, orderable: other_text)
+
+          expect { service.replace_tags(source_template, dest_template, src_protocol) }.not_to raise_error
+          xml = content_xml(dest_template)
+
+          expect(xml).to include(tag_for('form_response', other_text.id), src_field_tag)
+        end
       end
     end
 
