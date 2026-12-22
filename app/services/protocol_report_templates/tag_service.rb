@@ -36,7 +36,11 @@ module ProtocolReportTemplates
 
               src_step.result_orderable_elements.order(:position).zip(dest_step.result_orderable_elements.order(:position)) do |src_element, dest_element|
                 type = src_element.orderable_type.underscore
-                r.add_field(build_tag(type, element_id(src_element), delimiter: false).to_sym, build_tag(type, element_id(dest_element)))
+                if src_element.orderable_type == 'FormResponse' && dest_element&.orderable_type == 'FormResponse'
+                  replace_form_response(r, src_element.orderable, dest_element.orderable)
+                else
+                  r.add_field(build_tag(type, element_id(src_element), delimiter: false).to_sym, build_tag(type, element_id(dest_element)))
+                end
               end
             end
           end
