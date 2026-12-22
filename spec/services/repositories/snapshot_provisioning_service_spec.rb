@@ -73,8 +73,10 @@ describe Repositories::SnapshotProvisioningService do
       before do
         create_assigned_row('Sample A', text_column => 'Lot 42')
         create_assigned_row('Sample A', text_column => 'Lot 42')
-        repository.update!(enforce_unique_item_names: true)
-        text_column.update!(enforce_unique: true)
+        # Legacy duplicates: enabling uniqueness with duplicates present is now rejected by validation
+        repository.update_columns(enforce_unique_item_names: true)
+        text_column.enforce_unique = true
+        text_column.update_columns(metadata: text_column.metadata)
       end
 
       it 'provisions the snapshot with the duplicates copied' do
