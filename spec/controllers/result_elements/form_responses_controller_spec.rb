@@ -13,6 +13,20 @@ describe ResultElements::FormResponsesController, type: :controller do
     create :form_response, form: form, created_by: user, parent: result, step_orderable_element: nil
   end
 
+  def activity_count(type)
+    Activity.where(type_of: type).count
+  end
+
+  def expect_activity(type, subject:, project:, form_item: true, **message_item_ids)
+    activity = Activity.where(type_of: type).last
+    expect(activity).to be_present
+    expect(activity.owner).to eq user
+    expect(activity.subject).to eq subject
+    expect(activity.project).to eq project
+    expect(activity.message_items.dig('form', 'id')).to eq(form_item ? form.id : nil)
+    message_item_ids.each { |key, id| expect(activity.message_items.dig(key.to_s, 'id')).to eq id }
+  end
+
   context 'with a task result' do
     include_context 'reference_project_structure', { record_deletion_enabled: true }
 
@@ -37,9 +51,10 @@ describe ResultElements::FormResponsesController, type: :controller do
     describe 'POST create' do
       let(:action) { post :create, params: { result_id: result.id, form_id: form.id }, format: :json }
 
-      it 'adds a pending form response at the end of the result without logging an activity' do
-        expect { action }.not_to change(Activity, :count)
+      it 'adds a pending form response at the end of the result and logs result_form_added' do
+        expect { action }.to change { activity_count(:result_form_added) }.by(1)
         expect(response).to have_http_status(:ok)
+        expect_activity(:result_form_added, subject: result, project: project, result: result.id, my_module: my_module.id)
 
         new_form_response = result.form_responses.find(response.parsed_body['id'])
         expect(new_form_response.parent_type).to eq 'ResultBase'
@@ -106,9 +121,10 @@ describe ResultElements::FormResponsesController, type: :controller do
     describe 'POST submit' do
       let(:action) { post :submit, params: params, format: :json }
 
-      it 'submits the form' do
-        action
+      it 'submits the form and logs result_form_submitted' do
+        expect { action }.to change { activity_count(:result_form_submitted) }.by(1)
         expect(response).to have_http_status(:ok)
+        expect_activity(:result_form_submitted, subject: result, project: project, result: result.id)
 
         form_response.reload
         expect(form_response).to be_status_submitted
@@ -147,8 +163,11 @@ describe ResultElements::FormResponsesController, type: :controller do
         before { form_response.submit!(user) }
 
         it 'replaces the form with a new pending response in the same orderable element' do
-          expect { action }.to change(FormResponse.unscoped, :count).by(1)
+          expect { action }
+            .to change(FormResponse.unscoped, :count).by(1)
+            .and change { activity_count(:result_form_reopened) }.by(1)
           expect(response).to have_http_status(:ok)
+          expect_activity(:result_form_reopened, subject: result, project: project, result: result.id)
 
           new_form_response = FormResponse.find(response.parsed_body['id'])
           expect(new_form_response.id).not_to eq form_response.id
@@ -194,8 +213,11 @@ describe ResultElements::FormResponsesController, type: :controller do
       end
 
       it 'moves the form with its orderable element to the end of the target result' do
-        post :move, params: params.merge(target_id: other_result.id), format: :json
+        expect { post :move, params: params.merge(target_id: other_result.id), format: :json }
+          .to change { activity_count(:result_form_moved) }.by(1)
         expect(response).to have_http_status(:ok)
+        expect_activity(:result_form_moved, subject: result, project: project,
+                                            result_original: result.id, result_destination: other_result.id)
 
         form_response.reload
         expect(form_response.parent).to eq other_result
@@ -225,7 +247,7 @@ describe ResultElements::FormResponsesController, type: :controller do
       end
 
       it 'returns conflict when the target result does not exist' do
-        post :move, params: params.merge(target_id: 0), format: :json
+        expect { post :move, params: params.merge(target_id: 0), format: :json }.not_to change(Activity, :count)
         expect(response).to have_http_status(:conflict)
         expect(orderable_element.reload.result_id).to eq result.id
       end
@@ -239,9 +261,11 @@ describe ResultElements::FormResponsesController, type: :controller do
     end
 
     describe 'POST archive' do
-      it 'archives the form, removes its orderable element and logs no activity' do
-        expect { post :archive, params: params, format: :json }.not_to change(Activity, :count)
+      it 'archives the form, removes its orderable element and logs result_form_archived' do
+        expect { post :archive, params: params, format: :json }
+          .to change { activity_count(:result_form_archived) }.by(1)
         expect(response).to have_http_status(:ok)
+        expect_activity(:result_form_archived, subject: result, project: project, result: result.id)
 
         form_response.reload
         expect(form_response).to be_archived
@@ -264,8 +288,10 @@ describe ResultElements::FormResponsesController, type: :controller do
       before { form_response.archive!(user) }
 
       it 'restores the form and recreates its orderable element at the end of the result' do
-        expect { post :restore, params: params, format: :json }.not_to change(Activity, :count)
+        expect { post :restore, params: params, format: :json }
+          .to change { activity_count(:result_form_restored) }.by(1)
         expect(response).to have_http_status(:ok)
+        expect_activity(:result_form_restored, subject: result, project: project, result: result.id)
         expect(response.parsed_body['message'])
           .to eq I18n.t('protocols.steps.modals.restore_modal.restore_form_response')
 
@@ -295,9 +321,11 @@ describe ResultElements::FormResponsesController, type: :controller do
       context 'when the form is archived' do
         before { form_response.archive!(user) }
 
-        it 'deletes the form' do
-          delete :destroy, params: params, format: :json
+        it 'deletes the form and logs result_form_deleted' do
+          expect { delete :destroy, params: params, format: :json }
+            .to change { activity_count(:result_form_deleted) }.by(1)
           expect(response).to have_http_status(:ok)
+          expect_activity(:result_form_deleted, subject: result, project: project, result: result.id)
           expect(response.parsed_body).to eq({})
           expect(FormResponse.unscoped.exists?(form_response.id)).to be false
         end
@@ -306,7 +334,7 @@ describe ResultElements::FormResponsesController, type: :controller do
           allow(Team).to receive(:deletion_prevention_enabled?).and_return(true)
           team.update!(settings: team.settings.merge('result_deletion_enabled' => false))
 
-          delete :destroy, params: params, format: :json
+          expect { delete :destroy, params: params, format: :json }.not_to change(Activity, :count)
           expect(response).to have_http_status(:forbidden)
           expect(FormResponse.exists?(form_response.id)).to be true
         end
@@ -357,10 +385,12 @@ describe ResultElements::FormResponsesController, type: :controller do
     let(:params) { { result_id: result_template.id, id: form_response.id } }
 
     describe 'POST create' do
-      it 'adds a form response at the end of the template' do
+      it 'adds a form response at the end of the template and logs result_template_form_added' do
         expect { post :create, params: { result_id: result_template.id, form_id: form.id }, format: :json }
-          .not_to change(Activity, :count)
+          .to change { activity_count(:result_template_form_added) }.by(1)
         expect(response).to have_http_status(:ok)
+        expect_activity(:result_template_form_added, subject: result_template, project: nil,
+                                                     result_template: result_template.id, protocol: protocol.id)
 
         new_form_response = result_template.form_responses.find(response.parsed_body['id'])
         expect(new_form_response.result).to eq result_template
@@ -383,9 +413,13 @@ describe ResultElements::FormResponsesController, type: :controller do
     end
 
     describe 'POST move' do
-      it 'moves the form to another template of the protocol' do
-        post :move, params: params.merge(target_id: other_template.id), format: :json
+      it 'moves the form to another template of the protocol and logs result_template_form_moved' do
+        expect { post :move, params: params.merge(target_id: other_template.id), format: :json }
+          .to change { activity_count(:result_template_form_moved) }.by(1)
         expect(response).to have_http_status(:ok)
+        expect_activity(:result_template_form_moved, subject: result_template, project: nil,
+                                                     result_template_original: result_template.id,
+                                                     result_template_destination: other_template.id)
         expect(form_response.reload.parent).to eq other_template
         expect(orderable_element.reload.result_id).to eq other_template.id
         expect(orderable_element.position).to eq 0
@@ -402,11 +436,14 @@ describe ResultElements::FormResponsesController, type: :controller do
     end
 
     describe 'DELETE destroy' do
-      it 'deletes the form and its orderable element directly' do
+      it 'deletes the form and its orderable element directly and logs result_template_form_deleted' do
         expect { delete :destroy, params: params, format: :json }
           .to change(FormResponse, :count).by(-1)
           .and change(ResultOrderableElement, :count).by(-1)
+          .and change { activity_count(:result_template_form_deleted) }.by(1)
         expect(response).to have_http_status(:ok)
+        expect_activity(:result_template_form_deleted, subject: result_template, project: nil,
+                                                       result_template: result_template.id)
         expect(FormResponse.unscoped.exists?(form_response.id)).to be false
       end
     end
@@ -414,22 +451,31 @@ describe ResultElements::FormResponsesController, type: :controller do
     describe 'POST lock and unlock' do
       before do
         allow(Protocol).to receive(:content_locking_enabled?).and_return(true)
-        allow(Activities::CreateActivityService).to receive(:call)
       end
 
-      it 'locks the form without logging an activity' do
-        post :lock, params: params, format: :json
+      it 'locks the form and logs lock_result_template_form' do
+        expect { post :lock, params: params, format: :json }.to change(Activity, :count).by(1)
         expect(response).to have_http_status(:ok)
         expect(form_response.reload.locked).to be true
-        expect(Activities::CreateActivityService).not_to have_received(:call)
+        expect(Activity.last.type_of).to eq 'lock_result_template_form'
+        expect_activity(:lock_result_template_form, subject: result_template, project: nil, form_item: false,
+                                                    result_template: result_template.id, protocol: protocol.id)
       end
 
-      it 'unlocks the form without logging an activity' do
+      it 'unlocks the form and logs unlock_result_template_form' do
         form_response.update!(locked: true)
-        post :unlock, params: params, format: :json
+        expect { post :unlock, params: params, format: :json }.to change(Activity, :count).by(1)
         expect(response).to have_http_status(:ok)
         expect(form_response.reload.locked).to be false
-        expect(Activities::CreateActivityService).not_to have_received(:call)
+        expect(Activity.last.type_of).to eq 'unlock_result_template_form'
+        expect_activity(:unlock_result_template_form, subject: result_template, project: nil, form_item: false,
+                                                      result_template: result_template.id, protocol: protocol.id)
+      end
+
+      it 'logs no activity when locking an already locked form' do
+        form_response.update!(locked: true)
+        expect { post :lock, params: params, format: :json }.not_to change(Activity, :count)
+        expect(response).to have_http_status(:ok)
       end
 
       it 'forbids locking when content locking is disabled' do

@@ -16,6 +16,7 @@ class FormFieldValuesController < ApplicationController
     )
 
     log_form_field_value_create_activity
+    log_result_form_field_value_create_activity
     form_field_value_annotation if @form_field_value.is_a?(FormTextFieldValue)
 
     render json: @form_field_value, serializer: FormFieldValueSerializer, scope: { user: current_user }
@@ -92,6 +93,28 @@ class FormFieldValuesController < ApplicationController
           value_for: 'position_plus_one'
         },
         my_module: protocol.my_module.id
+      }
+    )
+  end
+
+  def log_result_form_field_value_create_activity
+    result = @form_response.result
+    return unless result
+
+    my_module = result.my_module
+
+    Activities::CreateActivityService.call(
+      activity_type: :result_form_field_edited,
+      owner: current_user,
+      team: my_module.team,
+      project: my_module.project,
+      subject: result,
+      message_items: {
+        user: current_user.id,
+        form_field_name: @form_field.name,
+        form: @form_field.form.id,
+        result: result.id,
+        my_module: my_module.id
       }
     )
   end
