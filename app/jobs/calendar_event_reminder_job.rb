@@ -18,7 +18,7 @@ class CalendarEventReminderJob < ApplicationJob
   private
 
   def reminder_events
-    CalendarEvent.with_active_repository_rows.where(event_type: :equipment_booking)
+    CalendarEvent.active.with_active_repository_rows.where(event_type: :equipment_booking)
   end
 
   def remind_single_events

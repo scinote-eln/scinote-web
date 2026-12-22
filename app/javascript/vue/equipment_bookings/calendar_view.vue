@@ -24,6 +24,12 @@
     ref="deleteEventModal"
     e2eValue='equipmentBooking-deleteEventModal'
   ></ConfirmationModal>
+    <RecurringScopeModal
+      v-if="recurringEventToDelete"
+      mode="delete"
+      @confirm="deleteRecurringEvent"
+      @close="recurringEventToDelete = null"
+    />
   </div>
 </template>
 
@@ -32,17 +38,18 @@
   import { ScheduleXCalendar } from '@schedule-x/vue'
   import { h } from 'vue'
   import { createEventModalPlugin } from '@schedule-x/event-modal'
-  import ManageModal from './manage_modal.vue';
+  import ManageModal from './modals/manage_modal.vue';
   import ViewSettings from './view_settings.vue';
   import StateMixin from '../mixins/user_state_mixin.js';
   import ConfirmationModal from '../shared/confirmation_modal.vue';
+  import RecurringScopeModal from './modals/recurring_scope_modal.vue';
   import {
     createCalendar,
     createViewDay,
     createViewMonthGrid,
     createViewWeek,
   } from '@schedule-x/calendar'
-  import { createEventRecurrencePlugin, createEventsServicePlugin } from "@schedule-x/event-recurrence";
+  import { createEventsServicePlugin } from '@schedule-x/events-service';
   import { createCurrentTimePlugin } from '@schedule-x/current-time'
   import { createScrollControllerPlugin } from '@schedule-x/scroll-controller'
   import { createCalendarControlsPlugin } from '@schedule-x/calendar-controls'
@@ -53,45 +60,11 @@
   } from '../../routes.js';
 import { loadScript } from 'pdfjs-dist';
 import escapeHtml from '../shared/escape_html.js';
+import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData } from './event_helpers.js';
 
   let calendarApp = null;
 
   const calendarControls = createCalendarControlsPlugin();
-
-  const calendarsVariants = {
-    calibration: {
-      colorName: 'calibration',
-      lightColors: {
-        main: '#E9A845',
-        container: '#fff0d2',
-        onContainer: '#4a2b00',
-      },
-    },
-    maintenance: {
-      colorName: 'maintenance',
-      lightColors: {
-        main: '#DF3562',
-        container: '#ffe0e8',
-        onContainer: '#4d0017',
-      },
-    },
-    usage: {
-      colorName: 'usage',
-      lightColors: {
-        main: '#3B99FD',
-        container: '#d2e7ff',
-        onContainer: '#002859',
-      }
-    },
-    no_type: {
-      colorName: 'no_type',
-      lightColors: {
-        main: '#6F2DC1',
-        container: '#f0d2ff',
-        onContainer: '#2b004a',
-      }
-    },
-  }
 
   export default {
     name: 'CalendarView',
@@ -115,6 +88,14 @@ import escapeHtml from '../shared/escape_html.js';
       viewSettings: {
         type: Object,
         default: () => ({})
+      },
+      initialDate: {
+        type: String,
+        default: null
+      },
+      focusEvent: {
+        type: Object,
+        default: null
       }
     },
     mixins: [StateMixin],
@@ -125,14 +106,16 @@ import escapeHtml from '../shared/escape_html.js';
 
       return {
         selectedEvent: null,
+        recurringEventToDelete: null,
+        pendingFocusEventId: null,
         eventsServicePlugin: null,
         eventModalPlugin: null,
-        eventRecurrencePlugin: null,
         createCurrentTimePlugin: null,
         scrollControllerPlugin: null,
         calendarControlsPlugin: null,
         firstDayOfWeek: [1, 7].includes(firstDayOfWeek) ? firstDayOfWeek : 7, // Monday or Sunday (default)
-        defaultView: viewNames.includes(settings.default_view) ? settings.default_view : createViewMonthGrid().name
+        defaultView: viewNames.includes(settings.default_view) ? settings.default_view : createViewMonthGrid().name,
+        fetchRequestId: 0
       };
     },
     computed: {
@@ -218,7 +201,6 @@ import escapeHtml from '../shared/escape_html.js';
 
       this.eventsServicePlugin = createEventsServicePlugin();
       this.eventModalPlugin = createEventModalPlugin();
-      this.eventRecurrencePlugin = createEventRecurrencePlugin();
       this.createCurrentTimePlugin = createCurrentTimePlugin();
       this.scrollControllerPlugin = createScrollControllerPlugin({
         initialScroll: '07:50'
@@ -227,7 +209,7 @@ import escapeHtml from '../shared/escape_html.js';
 
       calendarApp = createCalendar({
         calendars: calendarsVariants,
-        selectedDate: Temporal.now,
+        selectedDate: this.initialSelectedDate(),
         timezone: document.querySelector('body').dataset.userTimezone || 'UTC',
         weekOptions: {
           timeAxisFormatOptions: {
@@ -280,8 +262,7 @@ import escapeHtml from '../shared/escape_html.js';
             component.openEventModatWithDateTime(startAt, endAt);
           },
         }
-      }, [this.eventRecurrencePlugin,
-          this.eventsServicePlugin,
+      }, [this.eventsServicePlugin,
           this.eventModalPlugin,
           this.createCurrentTimePlugin,
           this.scrollControllerPlugin,
@@ -290,10 +271,18 @@ import escapeHtml from '../shared/escape_html.js';
     components: {
       ScheduleXCalendar,
       ManageModal,
-      ConfirmationModal
+      ConfirmationModal,
+      RecurringScopeModal
     },
     watch: {
       loadEvents() {
+        this.fetchEvents();
+      },
+      focusEvent() {
+        if (!this.focusEvent) return;
+
+        this.pendingFocusEventId = this.focusEvent.id;
+        this.calendarControlsPlugin.setDate(this.eventStartDate(this.focusEvent));
         this.fetchEvents();
       },
       repositoryId() {
@@ -326,6 +315,15 @@ import escapeHtml from '../shared/escape_html.js';
         this.setUserState('equipment_bookings_view_settings', viewSettings);
         this.$emit('update:viewSettings', viewSettings);
       },
+      initialSelectedDate() {
+        if (!this.initialDate) return Temporal.now;
+
+        try {
+          return Temporal.PlainDate.from(this.initialDate);
+        } catch (e) {
+          return Temporal.now;
+        }
+      },
       recurringIcon() {
         return '<i class="sn-icon sn-icon-refresh sx__event-icon sx__recurring-icon" data-e2e="e2e-IC-equipmentBooking-recurring"></i>';
       },
@@ -334,19 +332,6 @@ import escapeHtml from '../shared/escape_html.js';
         if (repositoryRows.length === 1) return escapeHtml(repositoryRows[0].name);
 
         return escapeHtml(this.i18n.t('equipment_bookings.index.items_count', { count: repositoryRows.length }));
-      },
-      convertRawDateStringToString(date) {
-        return date.toString().replace('T', ' ').substring(0, 16);
-      },
-      buildRRule(attrs) {
-        const { frequency, interval, interval_unit, repeat_count, repeat_until } = attrs;
-        if (!frequency || frequency === 'ONCE') return null;
-        if (frequency !== 'CUSTOM') return `FREQ=${frequency}`;
-        let rule = `FREQ=${interval_unit}`;
-        if (interval > 1) rule += `;INTERVAL=${interval}`;
-        if (repeat_count) rule += `;COUNT=${repeat_count}`;
-        else if (repeat_until) rule += `;UNTIL=${String(repeat_until).split(/[ T]/)[0].replace(/-/g, '')}T235959Z`;
-        return rule;
       },
       openEventModatWithDateTime(startAt, endAt) {
         this.selectedEvent = {
@@ -377,33 +362,58 @@ import escapeHtml from '../shared/escape_html.js';
         }
       },
       editEvent(event) {
-        this.selectedEvent = {
-          id: event.id,
-          event_name: event.title,
-          start_at: this.convertRawDateStringToString(event.attributes.start_at_string),
-          end_at: this.convertRawDateStringToString(event.attributes.end_at_string),
-          event_type: event.attributes.event_type,
-          full_day: event.attributes.full_day,
-          users: event.attributes.users.map(user => user.id),
-          repository_row_ids: event.attributes.subjects.map(row => row.id),
-          event_sub_type: event.attributes.event_sub_type,
-          description: event.attributes.description || '',
-          frequency: event.attributes.frequency,
-          interval: event.attributes.interval,
-          interval_unit: event.attributes.interval_unit,
-          repeat_count: event.attributes.repeat_count,
-          repeat_until: event.attributes.repeat_until
-        }
+        this.selectedEvent = eventToFormData(event);
       },
       async removeEvent(event) {
-        const ok = await this.$refs.deleteEventModal.show();
-        if (ok) {
-          axios.delete(event.attributes.urls.delete_url).then(() => {
-            this.fetchEvents();
-          })
+        if (event.attributes.recurring) {
+          this.recurringEventToDelete = event;
+          return;
+        }
+
+        if (await this.$refs.deleteEventModal.show()) {
+          this.deleteEvent(event);
         }
       },
+      deleteRecurringEvent(scope) {
+        const event = this.recurringEventToDelete;
+        this.recurringEventToDelete = null;
+        this.deleteEvent(event, { scope, occurrence_start_at: event.attributes.occurrence_start_at });
+      },
+      deleteEvent(event, params = {}) {
+        axios.delete(event.attributes.urls.delete_url, { params })
+          .then(() => {
+            this.fetchEvents();
+          })
+          .catch((error) => {
+            HelperModule.flashAlertMsg(error.response?.data?.errors || this.i18n.t('errors.general'), 'danger');
+          });
+      },
 
+      eventStartDate(event) {
+        if (event.attributes.full_day) return Temporal.PlainDate.from(event.attributes.start_at_string);
+
+        const timezone = document.querySelector('body').dataset.userTimezone || 'UTC';
+        return Temporal.Instant.from(event.attributes.start_at_string).toZonedDateTimeISO(timezone).toPlainDate();
+      },
+      openPendingFocusEvent(events) {
+        const eventId = this.pendingFocusEventId;
+        if (!eventId || !events.some((event) => event.id === eventId)) return;
+
+        this.pendingFocusEventId = null;
+
+        this.$nextTick(() => {
+          const calendarEvent = this.eventsServicePlugin.$app?.calendarEvents.list.value
+            .find((event) => event.id === eventId);
+          if (!calendarEvent) return;
+
+          const element = this.$el.querySelector(`[data-event-id="${CSS.escape(String(eventId))}"]`);
+          // The month grid can hide the event behind "+N more"; anchor the fly-out to the calendar instead
+          const rect = (element ?? this.$el).getBoundingClientRect();
+
+          this.eventModalPlugin.calendarEventElement.value = element;
+          this.eventModalPlugin.setCalendarEvent(calendarEvent, rect);
+        });
+      },
       fetchEvents() {
         if (!this.repositoryId) return;
 
@@ -415,8 +425,13 @@ import escapeHtml from '../shared/escape_html.js';
           end_date: this.endDate,
           event_type: 'equipment_booking'
         };
+        // Several fetches can be in flight (e.g. navigating to a searched event); only the latest may apply
+        this.fetchRequestId += 1;
+        const requestId = this.fetchRequestId;
         axios.get(this.eventsUrl, { params })
           .then(response => {
+            if (requestId !== this.fetchRequestId) return;
+
             let events = response.data.data.map((event) => {
               let start, end, labelMonthGrid, labelTimeGrid;
 
@@ -428,11 +443,10 @@ import escapeHtml from '../shared/escape_html.js';
                 end = Temporal.Instant.from(event.attributes.end_at_string).toZonedDateTimeISO('UTC');
               }
 
-              const rrule = this.buildRRule(event.attributes);
               const itemsLabel = this.itemsLabel(event.attributes.subjects);
               const itemsMonthGrid = itemsLabel ? ` <span class="sx__event-items">· ${itemsLabel}</span>` : '';
               const itemsTimeGrid = itemsLabel ? `<div class="sx__time-grid-event-items truncate">${itemsLabel}</div>` : '';
-              const recurringIcon = rrule ? this.recurringIcon() : '';
+              const recurringIcon = event.attributes.recurring ? this.recurringIcon() : '';
 
               const startTime = event.attributes.start_at_formatted.split(' ')[event.attributes.start_at_formatted.split(' ').length - 1]
               const endTime = event.attributes.end_at_formatted.split(' ')[event.attributes.end_at_formatted.split(' ').length - 1]
@@ -455,10 +469,9 @@ import escapeHtml from '../shared/escape_html.js';
                 title: event.attributes.name,
                 start: start,
                 end: end,
-                color: calendarsVariants[event.attributes.event_sub_type || 'no_type'].lightColors.main,
+                color: eventSubTypeColor(event.attributes.event_sub_type),
                 attributes: event.attributes,
-                calendarId: event.attributes.event_sub_type || 'no_type',
-                rrule: rrule,
+                calendarId: eventSubTypeKey(event.attributes.event_sub_type) || 'no_type',
                 _customContent: {
                   monthGrid: labelMonthGrid,
                   timeGrid: labelTimeGrid
@@ -466,8 +479,11 @@ import escapeHtml from '../shared/escape_html.js';
               };
             });
             this.eventsServicePlugin.set(events);
+            this.openPendingFocusEvent(events);
           })
           .catch(error => {
+            if (requestId !== this.fetchRequestId) return;
+
             console.error('Error fetching events:', error);
           });
       }

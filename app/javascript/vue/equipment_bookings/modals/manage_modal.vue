@@ -102,6 +102,7 @@
               </span>
               <span class="sci-label">{{ i18n.t('equipment_bookings.index.manage_modal.full_day_event') }}</span>
             </div>
+            <template v-if="!event.recurring_event_id">
             <div>
               <span class="sci-label">{{ i18n.t('equipment_bookings.index.manage_modal.frequency') }}</span>
               <SelectDropdown
@@ -189,6 +190,7 @@
                 </div>
               </div>
             </div>
+            </template>
             <div>
               <span class="sci-label">
                 {{ i18n.t('equipment_bookings.index.manage_modal.people') }}
@@ -252,24 +254,42 @@
         </div>
       </div>
     </div>
+    <teleport to="body">
+      <RecurringScopeModal
+        v-if="showRecurringScopeModal"
+        mode="edit"
+        @confirm="onRecurringScopeConfirm"
+        @close="showRecurringScopeModal = false"
+      />
+      <OverlapWarningModal
+        v-if="showOverlapModal"
+        :items="overlapItems"
+        @confirm="onOverlapConfirm"
+        @close="onOverlapClose"
+      />
+    </teleport>
   </div>
 </template>
 
 <script>
 
-import modalMixin from '../shared/modal_mixin';
-import SelectDropdown from '../shared/select_dropdown.vue';
-import RepositoryRowSelector from '../shared/repository_row_selector.vue';
-import usersRenderer from '../shared/select_dropdown_renderers/user.vue';
-import DateTimePicker from '../shared/date_time_picker.vue';
-import TinymceEditor from '../shared/tinymce_editor.vue';
-import axios from '../../packs/custom_axios.js';
+import modalMixin from '../../shared/modal_mixin';
+import SelectDropdown from '../../shared/select_dropdown.vue';
+import RepositoryRowSelector from '../../shared/repository_row_selector.vue';
+import usersRenderer from '../../shared/select_dropdown_renderers/user.vue';
+import DateTimePicker from '../../shared/date_time_picker.vue';
+import TinymceEditor from '../../shared/tinymce_editor.vue';
+import RecurringScopeModal from './recurring_scope_modal.vue';
+import OverlapWarningModal from './overlap_warning_modal.vue';
+import axios from '../../../packs/custom_axios.js';
 import {
   rows_list_team_repositories_path,
   assigned_users_equipment_bookings_path,
   calendar_events_path,
-  calendar_event_path
-} from '../../routes.js';
+  calendar_event_path,
+  check_create_overlaps_calendar_events_path,
+  check_update_overlaps_calendar_event_path
+} from '../../../routes.js';
 
 export default {
   name: 'EventManageModal',
@@ -298,6 +318,10 @@ export default {
   data() {
     return {
       creating: false,
+      showRecurringScopeModal: false,
+      showOverlapModal: false,
+      overlapItems: [],
+      pendingSubmit: null,
       teamId: null,
       initialRowIds: [],
       eventTypes: [
@@ -430,7 +454,9 @@ export default {
     SelectDropdown,
     DateTimePicker,
     RepositoryRowSelector,
-    TinymceEditor
+    TinymceEditor,
+    RecurringScopeModal,
+    OverlapWarningModal
   },
   mixins: [modalMixin],
   methods: {
@@ -516,28 +542,96 @@ export default {
     updateEvent() {
       if (this.creating) return;
 
+      if (this.event.recurring) {
+        this.showRecurringScopeModal = true;
+        return;
+      }
+
+      this.checkUpdateOverlaps(this.preparePayload());
+    },
+    onRecurringScopeConfirm(scope) {
+      this.showRecurringScopeModal = false;
+      this.checkUpdateOverlaps({
+        ...this.preparePayload(),
+        scope,
+        occurrence_start_at: this.event.occurrence_start_at
+      });
+    },
+    checkUpdateOverlaps(payload) {
+      this.checkOverlaps(
+        check_update_overlaps_calendar_event_path(this.event.id),
+        payload,
+        () => this.submitUpdate(payload)
+      );
+    },
+    checkOverlaps(url, payload, submit) {
+      if (this.creating) return;
+
       this.creating = true;
 
-      const payload = this.preparePayload();
+      axios.post(url, payload)
+        .then((response) => {
+          const items = response.data.data || [];
+
+          if (items.length === 0) {
+            submit();
+            return;
+          }
+
+          this.overlapItems = items;
+          this.pendingSubmit = submit;
+          this.showOverlapModal = true;
+        })
+        .catch((error) => {
+          this.creating = false;
+          this.flashError(error);
+        });
+    },
+    onOverlapConfirm() {
+      const submit = this.pendingSubmit;
+
+      this.showOverlapModal = false;
+      this.pendingSubmit = null;
+      submit();
+    },
+    onOverlapClose() {
+      if (!this.showOverlapModal) return;
+
+      this.showOverlapModal = false;
+      this.pendingSubmit = null;
+      this.creating = false;
+    },
+    flashError(error) {
+      HelperModule.flashAlertMsg(error.response?.data?.errors || this.i18n.t('errors.general'), 'danger');
+    },
+    submitUpdate(payload) {
+      this.creating = true;
 
       axios.patch(this.calendarEventUrl, payload)
         .then(() => {
           this.$emit('event:updated');
+        })
+        .catch((error) => {
+          this.flashError(error);
         })
         .finally(() => {
           this.creating = false;
         });
     },
     createEvent() {
-      if (this.creating) return;
-
-      this.creating = true;
-
       const payload = this.preparePayload();
+
+      this.checkOverlaps(check_create_overlaps_calendar_events_path(), payload, () => this.submitCreate(payload));
+    },
+    submitCreate(payload) {
+      this.creating = true;
 
       axios.post(this.calendarEventsUrl, payload)
         .then(() => {
           this.$emit('event:created');
+        })
+        .catch((error) => {
+          this.flashError(error);
         })
         .finally(() => {
           this.creating = false;

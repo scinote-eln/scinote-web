@@ -9,6 +9,13 @@
         <i class="sn-icon sn-icon-new-task"></i>
         {{ i18n.t('equipment_bookings.index.sidebar.new_event') }}
       </button>
+      <button
+        class="btn btn-secondary w-full mt-2"
+        @click="searchEvents = true"
+        data-e2e="e2e-BT-equipmentBooking-search">
+        <i class="sn-icon sn-icon-search"></i>
+        {{ i18n.t('equipment_bookings.index.sidebar.search') }}
+      </button>
     </div>
     <div class="flex flex-col gap-3">
       <div class="mb-3">
@@ -96,6 +103,11 @@
       @close="createEvent = false"
       @event:created="createEvent = false; $emit('event:created')"
     ></manageEventModal>
+    <SearchModal
+      v-if="searchEvents"
+      @close="searchEvents = false"
+      @select="$emit('event:navigate', $event)"
+    ></SearchModal>
   </div>
 </template>
 
@@ -103,7 +115,8 @@
 import SelectDropdown from '../shared/select_dropdown.vue';
 import usersRenderer from '../shared/select_dropdown_renderers/user.vue';
 import repositoryRenderer from './renderers/repository.vue';
-import manageEventModal from './manage_modal.vue';
+import manageEventModal from './modals/manage_modal.vue';
+import SearchModal from './modals/search_modal.vue';
 import {
   assigned_repository_rows_equipment_bookings_path,
   assigned_users_equipment_bookings_path
@@ -137,6 +150,7 @@ export default {
     SelectDropdown,
     usersRenderer,
     manageEventModal,
+    SearchModal,
     repositoryRenderer
   },
   computed: {
@@ -156,6 +170,7 @@ export default {
   data() {
     return {
       createEvent: false,
+      searchEvents: false,
       eventTypes: [
         { value: 'calibration', label: this.i18n.t('equipment_bookings.index.sidebar.event_types.calibration'), color: '#E9A845' },
         { value: 'maintenance', label: this.i18n.t('equipment_bookings.index.sidebar.event_types.maintenance'), color: '#DF3562' },

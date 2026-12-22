@@ -162,6 +162,88 @@ describe CalendarEvent, type: :model do
       it { expect(event).not_to be_valid }
     end
 
+    describe 'exceptions' do
+      let(:frequency) { 'WEEKLY' }
+      let(:interval) { nil }
+      let(:interval_unit) { nil }
+      let(:saved_event) { event.tap(&:save!) }
+
+      def exception_for(occurrence, **attributes)
+        create :calendar_event, team: saved_event.team, created_by: saved_event.created_by,
+                                recurring_event: saved_event, original_start_at: occurrence,
+                                start_datetime: occurrence, end_datetime: occurrence + 1.hour, **attributes
+      end
+
+      it 'skips overridden and cancelled occurrences' do
+        exception_for(start + 1.week)
+        exception_for(start + 2.weeks, cancelled: true)
+
+        expect(saved_event.occurrences_between(start, start + 3.weeks)).to eq [start, start + 3.weeks]
+        expect(saved_event.occurrences_between(start, start + 3.weeks, include_excluded: true).size).to eq 4
+      end
+
+      it 'does not allow a recurring exception' do
+        exception = build :calendar_event, recurring_event: saved_event, original_start_at: start, frequency: 'DAILY'
+
+        expect(exception).not_to be_valid
+        expect(exception.errors[:frequency]).to be_present
+      end
+
+      it 'requires the original start of an exception' do
+        exception = build :calendar_event, recurring_event: saved_event
+
+        expect(exception).not_to be_valid
+      end
+
+      it 'destroys exceptions with the series' do
+        exception_for(start + 1.week)
+
+        expect { saved_event.destroy! }.to change(CalendarEvent, :count).by(-2)
+      end
+
+      it 'builds an exception placed on the occurrence with the series values' do
+        exception = saved_event.exception_at(start + 1.week)
+
+        expect(exception).to have_attributes(original_start_at: start + 1.week, start_datetime: start + 1.week,
+                                             end_datetime: start + 1.week + 1.hour, frequency: 'ONCE',
+                                             name: saved_event.name)
+        expect(exception.subjects).to match_array(saved_event.subjects)
+        expect(exception).to be_valid
+      end
+
+      it 'copies every column of the series to an exception except per-record ones, the rule and the dates' do
+        saved_event.update!(description: 'Calibrate first', event_sub_type: 'maintenance', metadata: { 'a' => 1 })
+        exception = saved_event.exception_at(start + 1.week)
+        ignored = CalendarEvent::UNCOPIED_ATTRIBUTES + CalendarEvent::RULE_ATTRIBUTES + CalendarEvent::DATE_ATTRIBUTES
+
+        expect(exception.attributes.except(*ignored)).to eq saved_event.attributes.except(*ignored)
+      end
+
+      it 'returns the stored exception or builds a new one' do
+        exception = exception_for(start + 1.week)
+
+        expect(saved_event.exception_at(start + 1.week)).to eq exception
+        expect(saved_event.exception_at(start + 2.weeks)).to be_new_record
+      end
+
+      it 'locates the occurrence of the series' do
+        expect(saved_event.locate_occurrence!((start + 1.week).iso8601)).to eq [saved_event, start + 1.week]
+      end
+
+      it 'locates the occurrence an exception replaced' do
+        exception = exception_for(start + 1.week, start_datetime: start + 1.week + 2.hours,
+                                                  end_datetime: start + 1.week + 3.hours)
+
+        expect(exception.locate_occurrence!(nil)).to eq [saved_event, start + 1.week]
+      end
+
+      it 'rejects a time that is not an occurrence' do
+        expect { saved_event.locate_occurrence!((start + 1.week + 1.minute).iso8601) }
+          .to raise_error(ArgumentError, 'Invalid occurrence')
+        expect { saved_event.locate_occurrence!('not a time') }.to raise_error(ArgumentError, 'Invalid occurrence')
+      end
+    end
+
     describe '#occurrences_between' do
       let(:window_start) { Time.utc(2030, 1, 1) }
       let(:window_end) { Time.utc(2030, 6, 1) }
@@ -220,6 +302,58 @@ describe CalendarEvent, type: :model do
         it 'returns dates' do
           expect(event.occurrences_between(window_start, Time.utc(2030, 2, 15)))
             .to eq [Date.new(2030, 1, 31), Date.new(2030, 2, 7), Date.new(2030, 2, 14)]
+        end
+      end
+    end
+
+    describe '#occurrence_ranges_between' do
+      let(:frequency) { 'DAILY' }
+
+      it 'returns start and end times of occurrences intersecting the window' do
+        result = event.occurrence_ranges_between(start + 30.minutes, start + 1.day + 30.minutes)
+
+        expect(result).to eq [[start, start + 1.hour], [start + 1.day, start + 1.day + 1.hour]]
+      end
+
+      it 'drops an occurrence that ends exactly at the window start' do
+        expect(event.occurrence_ranges_between(start + 1.hour, start + 2.hours)).to be_empty
+      end
+
+      context 'with a full-day event' do
+        let(:event) do
+          build :calendar_event, start_datetime: nil, end_datetime: nil, start_date: Date.new(2030, 1, 31),
+                                 end_date: Date.new(2030, 2, 1)
+        end
+
+        it 'spans whole days in the current time zone' do
+          Time.use_zone('Europe/Ljubljana') do
+            expect(event.occurrence_ranges_between(Time.zone.local(2030, 1, 1), Time.zone.local(2030, 3, 1)))
+              .to eq [[Time.zone.local(2030, 1, 31), Time.zone.local(2030, 2, 2)]]
+          end
+        end
+      end
+    end
+
+    describe '#occurrences_overlapping' do
+      let(:frequency) { 'DAILY' }
+
+      it 'returns each occurrence with its range and drops the one already over' do
+        result = event.occurrences_overlapping(start + 1.hour, start + 1.day + 30.minutes)
+
+        expect(result).to eq [[start + 1.day, start + 1.day, start + 1.day + 1.hour]]
+      end
+
+      context 'with a full-day event' do
+        let(:event) do
+          build :calendar_event, start_datetime: nil, end_datetime: nil, start_date: Date.new(2030, 1, 31),
+                                 end_date: Date.new(2030, 1, 31)
+        end
+
+        it 'returns the occurrence as a date' do
+          Time.use_zone('Europe/Ljubljana') do
+            expect(event.occurrences_overlapping(Time.zone.local(2030, 1, 1), Time.zone.local(2030, 3, 1)))
+              .to eq [[Date.new(2030, 1, 31), Time.zone.local(2030, 1, 31), Time.zone.local(2030, 2, 1)]]
+          end
         end
       end
     end

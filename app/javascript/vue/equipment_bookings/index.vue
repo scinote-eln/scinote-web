@@ -11,6 +11,7 @@
         @update:filters="filters = $event"
         @update:repository="selectedRepository = $event"
         @event:created="loadEvents += 1"
+        @event:navigate="navigateToEvent"
       ></Filters>
       <CalendarView
         v-if="selectedRepository && viewSettingsLoaded"
@@ -20,6 +21,8 @@
         :filters="filters"
         :viewSettings="viewSettings"
         @update:viewSettings="viewSettings = $event"
+        :initialDate="initialDate"
+        :focusEvent="focusEvent"
       ></CalendarView>
     </div>
     <div v-else-if="!loadingRepositories" class="h-[calc(100vh_-_12rem)] flex items-center justify-center flex-col gap-4" >
@@ -44,8 +47,29 @@ import {
   repositories_path
 } from '../../routes.js';
 
+const defaultFilters = () => ({
+  sub_types: {
+    calibration: true,
+    maintenance: true,
+    usage: true,
+    no_type: true
+  },
+  subject_ids: [],
+  assigned_user_ids: []
+});
+
 export default {
   name: 'EquipmentBookings',
+  props: {
+    initialRepositoryId: {
+      type: Number,
+      default: null
+    },
+    initialDate: {
+      type: String,
+      default: null
+    }
+  },
   data() {
     return {
       loadingRepositories: true,
@@ -55,16 +79,8 @@ export default {
       permissions: {},
       viewSettings: {},
       viewSettingsLoaded: false,
-      filters: {
-        sub_types: {
-          calibration: true,
-          maintenance: true,
-          usage: true,
-          no_type: true
-        },
-        subject_ids: [],
-        assigned_user_ids: []
-      }
+      focusEvent: null,
+      filters: defaultFilters()
     };
   },
   mixins: [StateMixin],
@@ -77,16 +93,7 @@ export default {
     selectedRepository() {
       this.loadPermissions();
 
-      this.filters = {
-        sub_types: {
-          calibration: true,
-          maintenance: true,
-          usage: true,
-          no_type: true
-        },
-        subject_ids: [],
-        assigned_user_ids: []
-      }
+      this.filters = defaultFilters();
 
       this.setUserState('equipment_bookings_selected_repository', {repository_id: this.selectedRepository});
     }
@@ -113,6 +120,16 @@ export default {
     }
   },
   methods: {
+    navigateToEvent(event) {
+      const repositoryId = event.attributes.subjects[0]?.repository_id;
+      if (!repositoryId) return;
+
+      this.filters = defaultFilters();
+      this.selectedRepository = repositoryId;
+      this.$nextTick(() => {
+        this.focusEvent = { ...event, nonce: Date.now() };
+      });
+    },
     loadPermissions() {
       if (this.permissionsUrl) {
         axios.get(this.permissionsUrl)
@@ -128,7 +145,9 @@ export default {
           this.$nextTick(async() => {
             const savedRepositoryState = await this.getUserState('equipment_bookings_selected_repository');
 
-            if (savedRepositoryState && this.repositories.some(repo => repo[0] === savedRepositoryState.repository_id)) {
+            if (this.initialRepositoryId && this.repositories.some(repo => repo[0] === this.initialRepositoryId)) {
+              this.selectedRepository = this.initialRepositoryId;
+            } else if (savedRepositoryState && this.repositories.some(repo => repo[0] === savedRepositoryState.repository_id)) {
               this.selectedRepository = savedRepositoryState.repository_id;
             } else if (this.repositories.length > 0) {
               this.selectedRepository = this.repositories[0][0];

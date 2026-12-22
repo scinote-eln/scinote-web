@@ -27,6 +27,10 @@ class Constants
   CALENDAR_EVENT_INTERVAL_UNITS_STEP = {
     'DAILY' => :days, 'WEEKLY' => :weeks, 'MONTHLY' => :months, 'YEARLY' => :years
   }.freeze
+  # Largest start_date..end_date range calendar events index expands; the margin covers padded month grids
+  CALENDAR_EVENT_MAX_WINDOW = 3.months
+  # How far ahead double-booking is checked
+  CALENDAR_EVENT_OVERLAP_HORIZON = 1.year
   # Max characters for rich text fields (in html format)
   RICH_TEXT_MAX_LENGTH = 1000000
   # Max characters for color field (given in HEX format)
@@ -512,7 +516,7 @@ class Constants
   # quick search
   QUICK_SEARCH_LIMIT = 5
   QUICK_SEARCH_SEARCHABLE_OBJECTS = %w(project experiment my_module protocol repository_row
-                                       report project_folder result label_template).freeze
+                                       report project_folder result label_template calendar_event).freeze
 
   # my module report limits
   MY_MODULE_REPORT_HEADER_MAX_LENGTH = 140

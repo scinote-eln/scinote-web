@@ -1,11 +1,17 @@
 # frozen_string_literal: true
 
 class EquipmentBookingsController < ApplicationController
+  include TeamsHelper
+
   before_action :check_calendar_events_enabled
   before_action :set_breadcrumbs_items, only: :index
   before_action :load_repository, only: %i(assigned_repository_rows assigned_users)
 
-  def index; end
+  def index
+    switch_team_from_params
+    @initial_repository_id = params[:repository_id].to_i if params[:repository_id].present?
+    @initial_date = parse_initial_date
+  end
 
   def assigned_repository_rows
     repository_rows = @repository.repository_rows
@@ -53,6 +59,21 @@ class EquipmentBookingsController < ApplicationController
   end
 
   private
+
+  def switch_team_from_params
+    return if params[:team].blank?
+
+    team = current_user.teams.find_by(id: params[:team])
+    current_team_switch(team) if team
+  end
+
+  def parse_initial_date
+    return if params[:date].blank?
+
+    Date.iso8601(params[:date].to_s).iso8601
+  rescue Date::Error
+    nil
+  end
 
   def check_calendar_events_enabled
     render :promo unless Repository.equipment_booking_enabled?

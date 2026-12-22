@@ -79,7 +79,7 @@
             <span v-if="result.attributes.archived">(A)</span>
             <StringWithEllipsis class="grow max-w-[400px]" :text="getName(result.attributes)"></StringWithEllipsis>
             <div class="ml-auto pl-4 text-sn-grey text-xs shrink-0">
-              {{ result.attributes.updated_at }}
+              {{ result.attributes.event_details ? result.attributes.event_details.start_at : result.attributes.updated_at }}
             </div>
           </div>
           <div
@@ -226,6 +226,8 @@ export default {
           return 'sn-icon-results';
         case 'repository_rows':
           return 'sn-icon-inventory';
+        case 'calendar_events':
+          return 'sn-icon-calendar';
         case 'reports':
           return 'sn-icon-reports';
         case 'steps':
@@ -254,6 +256,8 @@ export default {
           return this.i18n.t('search.quick_search.result');
         case 'repository_rows':
           return this.i18n.t('search.quick_search.inventory_item');
+        case 'calendar_events':
+          return this.i18n.t('search.quick_search.event');
         case 'reports':
           return this.i18n.t('search.quick_search.report');
         case 'steps':
@@ -278,6 +282,9 @@ export default {
       breadcrumbs.shift();
       if (attributes.code) {
         breadcrumbs.push(`ID: ${attributes.code}`);
+      }
+      if (attributes.event_details?.items?.length) {
+        breadcrumbs.push(attributes.event_details.items.join(', '));
       }
       return breadcrumbs;
     },
