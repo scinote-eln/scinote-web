@@ -11,6 +11,7 @@
       v-if="selectedEvent"
       :existed-event="selectedEvent"
       :repositoryId="repositoryId"
+      :weekStart="datePickerWeekStart"
       @event:updated="fetchEvents(); selectedEvent = null"
       @event:created="fetchEvents(); selectedEvent = null"
       @close="selectedEvent = null"
@@ -38,6 +39,8 @@
   import { h } from 'vue'
   import { createEventModalPlugin } from '@schedule-x/event-modal'
   import ManageModal from './modals/manage_modal.vue';
+  import ViewSettings from './view_settings.vue';
+  import StateMixin from '../mixins/user_state_mixin.js';
   import ConfirmationModal from '../shared/confirmation_modal.vue';
   import RecurringScopeModal from './modals/recurring_scope_modal.vue';
   import {
@@ -82,6 +85,10 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
         type: Object,
         required: true
       },
+      viewSettings: {
+        type: Object,
+        default: () => ({})
+      },
       initialDate: {
         type: String,
         default: null
@@ -91,7 +98,12 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
         default: null
       }
     },
+    mixins: [StateMixin],
     data() {
+      const settings = this.viewSettings || {};
+      const firstDayOfWeek = settings.first_day_of_week;
+      const viewNames = [createViewDay().name, createViewWeek().name, createViewMonthGrid().name];
+
       return {
         selectedEvent: null,
         recurringEventToDelete: null,
@@ -101,6 +113,8 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
         createCurrentTimePlugin: null,
         scrollControllerPlugin: null,
         calendarControlsPlugin: null,
+        firstDayOfWeek: [1, 7].includes(firstDayOfWeek) ? firstDayOfWeek : 7, // Monday or Sunday (default)
+        defaultView: viewNames.includes(settings.default_view) ? settings.default_view : createViewMonthGrid().name,
         fetchRequestId: 0
       };
     },
@@ -110,6 +124,14 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
       },
       customComponents() {
         return {
+          headerContentRightAppend: () => {
+            return h(ViewSettings, {
+              firstDayOfWeek: this.firstDayOfWeek,
+              defaultView: this.defaultView,
+              'onUpdate:firstDayOfWeek': this.changeFirstDayOfWeek,
+              'onUpdate:defaultView': this.changeDefaultView
+            });
+          },
           eventModal: ({ calendarEvent }) => {
             return h('div', {
               class: 'p-6 shadow rounded-lg border border-solid !border-sn-super-light-grey',
@@ -168,6 +190,10 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
       },
       eventsUrl() {
         return calendar_events_path();
+      },
+      datePickerWeekStart() {
+        // vue-datepicker uses 0 for Sunday, schedule-x uses 7
+        return this.firstDayOfWeek === 7 ? 0 : this.firstDayOfWeek;
       }
     },
     created() {
@@ -192,13 +218,13 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
             hourCycle: 'h24'
           }
         },
-        firstDayOfWeek: 7, // Sunday
+        firstDayOfWeek: this.firstDayOfWeek,
         views: [
           createViewDay(),
           createViewWeek(),
           createViewMonthGrid(),
         ],
-        defaultView: createViewMonthGrid().name,
+        defaultView: this.defaultView,
         callbacks: {
           onRangeUpdate(range) {
             component.startDate = range.start.toPlainDateTime()['o'];
@@ -270,6 +296,25 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
       }
     },
     methods: {
+      changeFirstDayOfWeek(firstDayOfWeek) {
+        this.firstDayOfWeek = firstDayOfWeek;
+        calendarControls.setFirstDayOfWeek(firstDayOfWeek);
+        calendarControls.setView(calendarControls.getView());
+        this.saveViewSettings();
+      },
+      changeDefaultView(defaultView) {
+        this.defaultView = defaultView;
+        calendarControls.setView(defaultView);
+        this.saveViewSettings();
+      },
+      saveViewSettings() {
+        const viewSettings = {
+          first_day_of_week: this.firstDayOfWeek,
+          default_view: this.defaultView
+        };
+        this.setUserState('equipment_bookings_view_settings', viewSettings);
+        this.$emit('update:viewSettings', viewSettings);
+      },
       initialSelectedDate() {
         if (!this.initialDate) return Temporal.now;
 

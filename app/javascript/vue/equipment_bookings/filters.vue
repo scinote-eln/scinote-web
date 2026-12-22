@@ -99,6 +99,7 @@
     <manageEventModal
       v-if="createEvent"
       :repositoryId="repositoryId"
+      :weekStart="weekStart"
       @close="createEvent = false"
       @event:created="createEvent = false; $emit('event:created')"
     ></manageEventModal>
@@ -139,6 +140,10 @@ export default {
     repositories: {
       type: Array,
       required: true
+    },
+    weekStart: {
+      type: Number,
+      default: 0
     }
   },
   components: {

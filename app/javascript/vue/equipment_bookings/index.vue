@@ -7,17 +7,20 @@
         :filters="filters"
         :permissions="permissions"
         :repositories="repositories"
+        :weekStart="datePickerWeekStart"
         @update:filters="filters = $event"
         @update:repository="selectedRepository = $event"
         @event:created="loadEvents += 1"
         @event:navigate="navigateToEvent"
       ></Filters>
       <CalendarView
-        v-if="selectedRepository"
+        v-if="selectedRepository && viewSettingsLoaded"
         :repositoryId="selectedRepository"
         :permissions="permissions"
         :loadEvents="loadEvents"
         :filters="filters"
+        :viewSettings="viewSettings"
+        @update:viewSettings="viewSettings = $event"
         :initialDate="initialDate"
         :focusEvent="focusEvent"
       ></CalendarView>
@@ -74,6 +77,8 @@ export default {
       selectedRepository: null,
       loadEvents: 0,
       permissions: {},
+      viewSettings: {},
+      viewSettingsLoaded: false,
       focusEvent: null,
       filters: defaultFilters()
     };
@@ -95,8 +100,13 @@ export default {
   },
   mounted() {
     this.fetchRepositories();
+    this.loadViewSettings();
   },
   computed: {
+    datePickerWeekStart() {
+      // vue-datepicker week start: 1 = Monday, 0 = Sunday (default)
+      return this.viewSettings.first_day_of_week === 1 ? 1 : 0;
+    },
     listRepositoriesUrl() {
       return list_repositories_path({ active: true });
     },
@@ -146,6 +156,10 @@ export default {
             this.loadingRepositories = false;
           });
         })
+    },
+    async loadViewSettings() {
+      this.viewSettings = await this.getUserState('equipment_bookings_view_settings') || {};
+      this.viewSettingsLoaded = true;
     }
   },
 
