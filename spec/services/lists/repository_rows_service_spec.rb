@@ -671,6 +671,32 @@ RSpec.describe Lists::RepositoryRowsService, 'filters, sorting and extra fields'
       expect(ids_for(order: { column: 'code', dir: 'desc' })).to eq [row_b.id, row_a.id]
     end
 
+    it 'sorts by updater name' do
+      row_a.update_columns(last_modified_by_id: user.id)
+      row_b.update_columns(last_modified_by_id: other_user.id)
+
+      expect(ids_for(order: { column: 'last_modified_by', dir: 'desc' })).to eq [row_b.id, row_a.id]
+      expect(ids_for(order: { column: 'last_modified_by', dir: 'asc' })).to eq [row_a.id, row_b.id]
+    end
+
+    it 'sorts by update date' do
+      row_a.update_columns(updated_at: 1.hour.ago)
+      row_b.update_columns(updated_at: 2.days.ago)
+
+      expect(ids_for(order: { column: 'updated_at', dir: 'asc' })).to eq [row_b.id, row_a.id]
+      expect(ids_for(order: { column: 'updated_at', dir: 'desc' })).to eq [row_a.id, row_b.id]
+    end
+
+    it 'sorts by archiver name and archive date' do
+      row_a.update_columns(archived: true, archived_by_id: user.id, archived_on: 1.hour.ago)
+      row_b.update_columns(archived: true, archived_by_id: other_user.id, archived_on: 2.days.ago)
+
+      expect(ids_for(order: { column: 'archived_by', dir: 'desc' })).to eq [row_b.id, row_a.id]
+      expect(ids_for(order: { column: 'archived_by', dir: 'asc' })).to eq [row_a.id, row_b.id]
+      expect(ids_for(order: { column: 'archived_on', dir: 'asc' })).to eq [row_b.id, row_a.id]
+      expect(ids_for(order: { column: 'archived_on', dir: 'desc' })).to eq [row_a.id, row_b.id]
+    end
+
     it 'ignores unknown sort columns' do
       expect(ids_for(order: { column: 'unknown', dir: 'desc' })).to match_array [row_a.id, row_b.id]
     end
