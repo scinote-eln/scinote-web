@@ -328,7 +328,8 @@ class RepositoryRow < ApplicationRecord
   end
 
   def copy_unique_name_settings
-    enforced = repository.is_a?(Repository) && repository.enforce_unique_item_names?
+    enforced = RepositoryBase.inventory_integrity_enabled? &&
+               repository.is_a?(Repository) && repository.enforce_unique_item_names?
     self.enforce_unique_name = enforced
     self.unique_name_case_sensitive = enforced && repository.unique_item_names_case_sensitive?
   end
