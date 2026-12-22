@@ -15,6 +15,7 @@
             <Draggable
               v-model="columnsList"
               :forceAutoScrollFallback="true"
+              :forceFallback="true"
               :handle="'.element-grip'"
               :disabled="!canOverrideState('columnsOrder')"
               item-key="field"
@@ -33,7 +34,7 @@
                 >
                   <div v-if="element.field == 'pinnedSeparator'" class="h-[1px] w-full bg-sn-sleepy-grey"></div>
                   <template v-else>
-                    <div v-if="canOverrideState('columnsOrder')" class="opacity-0 group-hover/column:!opacity-100 element-grip cursor-pointer" :data-e2e="'e2e-BT-manageColumnsModal-'+element.field+'-drag'">
+                    <div v-if="canOverrideState('columnsOrder')" class="opacity-0 group-hover/column:!opacity-100 element-grip cursor-grab" :data-e2e="'e2e-BT-manageColumnsModal-'+element.field+'-drag'">
                       <i class="sn-icon sn-icon-drag"></i>
                     </div>
                     <div v-if="element.field === 'name' || !canOverrideState('columnsVisibility')" class="w-6 h-6"></div>
@@ -88,6 +89,9 @@ export default {
   },
   created() {
     this.syncColumns();
+  },
+  beforeUnmount() {
+    document.body.classList.remove('sn-grabbing');
   },
   watch: {
     tableState: {
@@ -153,9 +157,11 @@ export default {
     },
     startReorder() {
       this.reordering = true;
+      document.body.classList.add('sn-grabbing');
     },
     endReorder(event) {
       this.reordering = false;
+      document.body.classList.remove('sn-grabbing');
       this.$nextTick(() => {
         const { newIndex } = event;
         const columnName = this.columnsList[newIndex].field;

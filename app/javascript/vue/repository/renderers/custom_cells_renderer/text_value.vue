@@ -28,7 +28,11 @@
         <template v-else-if="canManage">
           <span @click.stop="showTextCellModal"
                 class="text-sn-grey cursor-pointer shrink-0 inline-block text-sm leading-[unset]"
-                :class="addTextClass">
+                :class="addTextClass"
+                :role="params.inSidebar ? 'button' : null"
+                :tabindex="params.inSidebar ? 0 : null"
+                @keydown.enter.prevent.stop="showTextCellModal"
+                @keydown.space.prevent.stop="showTextCellModal">
             {{ i18n.t('repositories.table.text.add_text') }}
           </span>
         </template>

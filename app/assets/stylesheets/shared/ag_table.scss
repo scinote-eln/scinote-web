@@ -51,3 +51,16 @@
     outline-offset: 0 !important;
   }
 }
+
+.ag-dnd-ghost {
+  cursor: grabbing;
+
+  .ag-icon-move {
+    visibility: hidden;
+  }
+}
+
+body.sn-grabbing,
+body.sn-grabbing * {
+  cursor: grabbing !important;
+}

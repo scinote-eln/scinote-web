@@ -1,7 +1,12 @@
 <template>
   <div v-if="params.data.stock">
     <div v-if="canManage" class="relative">
-      <span class="cursor-pointer text-sn-blue" @click="openStockModal">
+      <span class="cursor-pointer text-sn-blue"
+            :role="params.inSidebar ? 'button' : null"
+            :tabindex="params.inSidebar ? 0 : null"
+            @click="openStockModal"
+            @keydown.enter.prevent.stop="openStockModal"
+            @keydown.space.prevent.stop="openStockModal">
         <div v-if="params.data.stock.value.stock_formatted" class="flex items-center gap-1">
           <i v-if="params.data.stock.stock_status && params.data.stock.stock_status !== 'normal'"
             :class="{
