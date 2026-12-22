@@ -255,7 +255,7 @@ export default {
           type: 'component',
           params: {
             componentRenderer: RepositoryFilters,
-            repositoryId: parseInt(this.repository.id, 10)
+            repositoryId: parseInt(this.repositoryVersion.id, 10)
           }
         });
       }

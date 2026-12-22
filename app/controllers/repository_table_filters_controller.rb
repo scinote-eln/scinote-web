@@ -71,7 +71,7 @@ class RepositoryTableFiltersController < ApplicationController
 
   def load_repository
     @repository = Repository.readable_by_user(current_user).find_by(id: params[:repository_id])
-    render_403 unless can_read_repository?(@repository)
+    render_403 unless @repository && can_read_repository?(@repository)
   end
 
   def load_repository_table_filter
