@@ -1,11 +1,11 @@
 @font-face {
   font-family: 'SN-icon-font';
-  src:  url('fonts/SN-icon-font.eot?l8f3kh');
-  src:  url('fonts/SN-icon-font.eot?l8f3kh#iefix') format('embedded-opentype'),
-    url('fonts/SN-icon-font.woff2?l8f3kh') format('woff2'),
-    url('fonts/SN-icon-font.ttf?l8f3kh') format('truetype'),
-    url('fonts/SN-icon-font.woff?l8f3kh') format('woff'),
-    url('fonts/SN-icon-font.svg?l8f3kh#SN-icon-font') format('svg');
+  src:  url('fonts/SN-icon-font.eot?3x7ud9');
+  src:  url('fonts/SN-icon-font.eot?3x7ud9#iefix') format('embedded-opentype'),
+    url('fonts/SN-icon-font.woff2?3x7ud9') format('woff2'),
+    url('fonts/SN-icon-font.ttf?3x7ud9') format('truetype'),
+    url('fonts/SN-icon-font.woff?3x7ud9') format('woff'),
+    url('fonts/SN-icon-font.svg?3x7ud9#SN-icon-font') format('svg');
   font-weight: normal;
   font-style: normal;
   font-display: block;
@@ -769,4 +769,19 @@
 }
 .sn-icon-locked-columns:before {
   content: "\e9f7";
+}
+.sn-icon-columns-normal:before {
+  content: "\e9f8";
+}
+.sn-icon-description:before {
+  content: "\e9f9";
+}
+.sn-icon-not-applicable-outline:before {
+  content: "\e9fa";
+}
+.sn-icon-not-applicable-solid:before {
+  content: "\e9fb";
+}
+.sn-icon-replace-file:before {
+  content: "\e9fc";
 }

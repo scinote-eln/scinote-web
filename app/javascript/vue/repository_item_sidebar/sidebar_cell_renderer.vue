@@ -150,6 +150,7 @@ export default {
       upload.create((error, blob) => {
         if (error) {
           HelperModule.flashAlertMsg(`Upload failed: ${error}`, 'danger');
+          this.renderKey += 1;
         } else {
           this.updateCell(rowData, colDef, blob.signed_id);
         }
