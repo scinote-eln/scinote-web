@@ -313,7 +313,7 @@ class RepositoryRow < ApplicationRecord
   private
 
   def uniqueness_tracked?
-    RepositoryBase.inventory_integrity_enabled? && repository.is_a?(Repository)
+    repository.is_a?(Repository)
   end
 
   def remember_conflicting_rows
@@ -334,7 +334,6 @@ class RepositoryRow < ApplicationRecord
   end
 
   def name_unique_in_repository
-    return unless RepositoryBase.inventory_integrity_enabled?
     return unless repository.is_a?(Repository) && repository.enforce_unique_item_names?
 
     taken = RepositoryRows::UniquenessConflictsScanService.new(repository).name_taken?(name, except_row_id: id)

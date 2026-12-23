@@ -249,6 +249,23 @@ describe Reports::PdfJob, type: :job do
       expect(merge_calls.size).to eq 1
     end
 
+    it 'merges the original file without generating a preview for PDF assets' do
+      asset.file.attach(io: StringIO.new('%PDF-1.4 original'), filename: 'doc.pdf', content_type: 'application/pdf')
+      merged_content = nil
+      allow(Open3).to receive(:capture3) do |*args|
+        merged_content = File.binread(args[2])
+        File.binwrite(args.last, '%PDF merged previews')
+        ['', '', instance_double(Process::Status, success?: true)]
+      end
+      expect(PdfPreviewJob).not_to receive(:perform_now)
+
+      run_job
+
+      expect(merged_content).to eq '%PDF-1.4 original'
+      expect(report.reload.pdf_file.download).to eq '%PDF merged previews'
+      expect(report).to be_pdf_ready
+    end
+
     it 'ignores assets that cannot be previewed' do
       asset.file.attach(io: StringIO.new('img'), filename: 'picture.png')
       expect(PdfPreviewJob).not_to receive(:perform_now)
@@ -257,6 +274,55 @@ describe Reports::PdfJob, type: :job do
 
       expect(merge_calls).to be_empty
       expect(report.reload.pdf_file.download).to eq '%PDF-1.4 fake'
+    end
+
+    context 'with archived content' do
+      let(:archived_attributes) { { archived: true, archived_on: Time.zone.now, archived_by_id: user.id } }
+
+      before do
+        asset.file_pdf_preview.attach(io: StringIO.new('%PDF preview'), filename: 'doc.pdf')
+      end
+
+      def update_archived_results(value)
+        report.update!(settings: report.settings.deep_merge(task: { archived_results: value }))
+      end
+
+      it 'skips files archived from an active result when archived results are excluded' do
+        update_archived_results(false)
+        asset.update_columns(archived_attributes)
+
+        run_job
+
+        expect(merge_calls).to be_empty
+      end
+
+      it 'skips files of archived results when archived results are excluded' do
+        update_archived_results(false)
+        result.update_columns(archived_attributes)
+
+        run_job
+
+        expect(merge_calls).to be_empty
+      end
+
+      it 'still appends active files when archived results are excluded' do
+        update_archived_results(false)
+
+        run_job
+
+        expect(merge_calls.size).to eq 1
+      end
+
+      it 'appends archived files of archived results when archived results are included' do
+        update_archived_results(true)
+        [asset, result].each do |record|
+          record.update_columns(archived_attributes)
+        end
+
+        run_job
+
+        expect(merge_calls.size).to eq 1
+      end
     end
 
     it 'skips tasks the user cannot read' do

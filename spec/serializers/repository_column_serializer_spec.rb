@@ -31,9 +31,9 @@ describe RepositoryColumnSerializer do
     context 'when inventory integrity is disabled' do
       before { allow(RepositoryBase).to receive(:inventory_integrity_enabled?).and_return(false) }
 
-      it 'hides the mandatory flag of a snapshot column without changing it' do
-        expect(serialized_mandatory(snapshot_column)).to be false
-        expect(snapshot_column.reload.mandatory).to be true
+      it 'still exposes the mandatory flag, which stays enforced' do
+        expect(serialized_mandatory(column)).to be true
+        expect(serialized_mandatory(snapshot_column)).to be true
       end
     end
   end

@@ -49,6 +49,7 @@ class RepositoryColumnsController < ApplicationController
   end
 
   def update_mandatory
+    return render_403 unless RepositoryBase.inventory_integrity_enabled?
     return render_422 if @repository_column.data_type == 'RepositoryStockValue'
 
     if @repository_column.update(mandatory: ActiveModel::Type::Boolean.new.cast(params[:mandatory]))

@@ -21,6 +21,7 @@ class RepositoriesController < ApplicationController
                                                     import_records archive restore actions_toolbar
                                                     export_repositories list user_roles)
   before_action :check_manage_permissions, only: %i(rename_modal update update_unique_item_names)
+  before_action :check_inventory_integrity_enabled, only: :update_unique_item_names
   before_action :check_manage_rows_permissions,
                 only: %i(duplicates_scan_status export_duplicates dismiss_duplicates_banner)
   before_action :check_enforce_table_state_permissions, only: :update_table_state
@@ -181,7 +182,7 @@ class RepositoriesController < ApplicationController
       @repository = Repository.new(team: current_team, created_by: current_user)
       @repository.assign_attributes(repository_params)
       @repository.enforce_unique_item_names =
-        ActiveModel::Type::Boolean.new.cast(params.dig(:repository, :enforce_unique_item_names)) || false
+        RepositoryBase.inventory_integrity_enabled? && (ActiveModel::Type::Boolean.new.cast(params.dig(:repository, :enforce_unique_item_names)) || false)
       @repository.unique_item_names_case_sensitive = @repository.enforce_unique_item_names &&
                                                      ActiveModel::Type::Boolean.new.cast(
                                                        params.dig(:repository, :unique_item_names_case_sensitive)
@@ -662,6 +663,10 @@ class RepositoriesController < ApplicationController
 
   def check_manage_permissions
     render_403 unless can_manage_repository?(@repository)
+  end
+
+  def check_inventory_integrity_enabled
+    render_403 unless RepositoryBase.inventory_integrity_enabled?
   end
 
   def check_manage_rows_permissions

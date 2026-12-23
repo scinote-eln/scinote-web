@@ -145,14 +145,13 @@ export default {
           return a.pinned ? -1 : 1;
         });
 
-      const pinnedAmount = columns.filter((col) => col.pinned).length;
-      columns = columns
-        .map((col) => this.columnDefs.find((c) => c.field === col.colId))
-        .filter((col) => col);
+      const visibleColumnsState = columns.filter((col) => this.columnDefs.some((c) => c.field === col.colId));
+      const pinnedAmount = visibleColumnsState.filter((col) => col.pinned).length;
+      columns = visibleColumnsState.map((col) => this.columnDefs.find((c) => c.field === col.colId));
       this.columnsList = [
-        ...columns.slice(0, pinnedAmount - 1),
+        ...columns.slice(0, pinnedAmount),
         { field: 'pinnedSeparator' },
-        ...columns.slice(pinnedAmount - 1)
+        ...columns.slice(pinnedAmount)
       ];
     },
     startReorder() {

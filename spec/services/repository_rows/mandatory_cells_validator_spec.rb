@@ -25,9 +25,9 @@ describe RepositoryRows::MandatoryCellsValidator do
     expect(missing(cells: { text_column.id.to_s => '   ' })).to eq [text_column]
   end
 
-  it 'returns nothing when the inventory integrity flag is off' do
+  it 'still returns missing columns when the inventory integrity flag is off' do
     allow(RepositoryBase).to receive(:inventory_integrity_enabled?).and_return(false)
-    expect(missing(cells: {})).to be_empty
+    expect(missing(cells: {})).to eq [text_column]
   end
 
   it 'narrows the check to the given columns' do
