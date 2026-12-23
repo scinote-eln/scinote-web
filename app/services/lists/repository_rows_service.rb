@@ -93,6 +93,7 @@ module Lists
         @records = @records.active if view_mode == 'active'
       end
       @records = @records.where(external_id: @params[:external_ids]) if @params[:external_ids]
+      filter_duplicates if @params[:show_duplicates].to_s == 'true'
 
       # filter only rows with reminders if filter param is present
       @records = @records.with_active_reminders(@repository, @user) if @params[:only_reminders]
@@ -126,6 +127,12 @@ module Lists
           end
         end
       end
+    end
+
+    def filter_duplicates
+      return unless @repository.is_a?(Repository) && RepositoryBase.inventory_integrity_enabled?
+
+      @records = @records.where(uniqueness_conflict: true)
     end
 
     def add_predefined_column_filter_condition(filter_element_params)
@@ -502,6 +509,14 @@ module Lists
         'created_by.full_name'
       when 'created_at'
         'repository_rows.created_at'
+      when 'last_modified_by'
+        'last_modified_by.full_name'
+      when 'updated_at'
+        'repository_rows.updated_at'
+      when 'archived_by'
+        'archived_by.full_name'
+      when 'archived_on'
+        'repository_rows.archived_on'
       when 'connections_count'
         '(COALESCE(repository_rows.parent_connections_count, 0) + COALESCE(repository_rows.child_connections_count, 0))'
       when 'name'
@@ -530,7 +545,13 @@ module Lists
                            .group('repository_rows.id')
       when 'created_by'
         @records = @records.joins('LEFT OUTER JOIN "users" "created_by" ON "created_by"."id" = "repository_rows"."created_by_id"')
-
+      when 'last_modified_by'
+        @records = @records.joins('LEFT OUTER JOIN "users" "last_modified_by" ' \
+                                  'ON "last_modified_by"."id" = "repository_rows"."last_modified_by_id"')
+      when 'archived_by'
+        @records = @records.joins('LEFT OUTER JOIN "users" "archived_by" ON "archived_by"."id" = "repository_rows"."archived_by_id"')
+      when 'updated_at', 'archived_on'
+        @records
       when 'consumed_stock'
         if @my_module && !@is_snapshot
           @records = @records.joins(:my_module_repository_rows)

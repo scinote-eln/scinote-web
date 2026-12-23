@@ -17,6 +17,7 @@ module MyModuleStatusConsequences
               owner: created_by,
               subject: my_module,
               team: my_module.team,
+              project: my_module.project,
               message_items: {
                 my_module: my_module.id,
                 timestamp: repository_snapshot.created_at,

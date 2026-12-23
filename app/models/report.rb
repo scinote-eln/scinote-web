@@ -78,7 +78,7 @@ class Report < ApplicationRecord
     teams = user.teams,
     _options = {}
   )
-    distinct.with_granted_permissions(user, ReportPermissions::READ)
+    distinct.readable_by_user(user, teams)
             .where(team: teams)
             .where_attributes_like_boolean(SEARCHABLE_ATTRIBUTES, query)
   end

@@ -13,7 +13,7 @@ class Users::RegistrationsController < Devise::RegistrationsController
     user = User.find_by(id: params[:id]) || current_user
     style = params[:style].to_sym || :icon_small
 
-    return redirect_to(user.avatar_url(style)) if user.avatar&.attached?
+    return redirect_to(user.avatar_url(style)) if user&.avatar_variable?
     return redirect_to(default_avatar_path(style)) unless user && user_signed_in?
 
     # Opened directly, the SVG renders as a page on our domain, so block all active content.
@@ -50,6 +50,13 @@ class Users::RegistrationsController < Devise::RegistrationsController
         temp_file = Tempfile.new('avatar', Rails.root.join('tmp'))
         begin
           check_extension = params[:avatar].split(';')[0].split('/')[1]
+
+          unless check_extension.in?(%w(jpg jpeg png gif))
+            temp_file.close
+            temp_file.unlink
+            return false
+          end
+
           temp_file.binmode
           temp_file.write(Base64.decode64(params[:avatar].split(',')[1]))
           temp_file.rewind

@@ -2004,7 +2004,15 @@ CREATE TABLE public.repositories (
     restored_by_id bigint,
     external_id character varying,
     repository_rows_count integer DEFAULT 0 NOT NULL,
-    repository_template_id bigint
+    repository_template_id bigint,
+    enforce_table_state boolean DEFAULT false NOT NULL,
+    default_table_state jsonb,
+    enforce_unique_item_names boolean DEFAULT false NOT NULL,
+    unique_item_names_case_sensitive boolean DEFAULT false NOT NULL,
+    uniqueness_conflicts_count integer DEFAULT 0 NOT NULL,
+    uniqueness_scan_targets jsonb DEFAULT '{}'::jsonb NOT NULL,
+    uniqueness_scan_requested_at timestamp(6) without time zone,
+    uniqueness_banner_dismissed boolean DEFAULT false NOT NULL
 );
 
 
@@ -2208,7 +2216,8 @@ CREATE TABLE public.repository_columns (
     created_at timestamp without time zone,
     updated_at timestamp without time zone,
     metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
-    parent_id bigint
+    parent_id bigint,
+    mandatory boolean DEFAULT false NOT NULL
 );
 
 
@@ -2502,7 +2511,10 @@ CREATE TABLE public.repository_rows (
     external_id character varying,
     parent_connections_count integer,
     child_connections_count integer,
-    my_module_id bigint
+    my_module_id bigint,
+    uniqueness_conflict boolean DEFAULT false NOT NULL,
+    enforce_unique_name boolean DEFAULT false NOT NULL,
+    unique_name_case_sensitive boolean DEFAULT false NOT NULL
 );
 
 
@@ -2811,7 +2823,9 @@ CREATE TABLE public.repository_text_values (
     updated_at timestamp without time zone,
     created_by_id bigint NOT NULL,
     last_modified_by_id bigint NOT NULL,
-    has_smart_annotation boolean DEFAULT false NOT NULL
+    has_smart_annotation boolean DEFAULT false NOT NULL,
+    unique_column_id bigint,
+    unique_case_sensitive boolean DEFAULT false NOT NULL
 );
 
 
@@ -7919,6 +7933,20 @@ CREATE INDEX index_repository_rows_on_repository_id ON public.repository_rows US
 
 
 --
+-- Name: index_repository_rows_on_repository_id_and_lower_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_repository_rows_on_repository_id_and_lower_name ON public.repository_rows USING btree (repository_id, lower((name)::text));
+
+
+--
+-- Name: index_repository_rows_on_repository_id_uniqueness_conflict; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_repository_rows_on_repository_id_uniqueness_conflict ON public.repository_rows USING btree (repository_id) WHERE uniqueness_conflict;
+
+
+--
 -- Name: index_repository_rows_on_repository_row_code; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -7930,6 +7958,17 @@ CREATE INDEX index_repository_rows_on_repository_row_code ON public.repository_r
 --
 
 CREATE INDEX index_repository_rows_on_restored_by_id ON public.repository_rows USING btree (restored_by_id);
+
+
+--
+-- Name: index_repository_rows_on_unique_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_repository_rows_on_unique_name ON public.repository_rows USING btree (repository_id, (
+CASE
+    WHEN unique_name_case_sensitive THEN (name)::text
+    ELSE lower((name)::text)
+END)) WHERE (enforce_unique_name AND (NOT archived));
 
 
 --
@@ -8077,6 +8116,24 @@ CREATE INDEX index_repository_templates_on_team_id ON public.repository_template
 --
 
 CREATE INDEX index_repository_text_values_on_data ON public.repository_text_values USING gin (public.trim_html_tags((data)::text) public.gin_trgm_ops);
+
+
+--
+-- Name: index_repository_text_values_on_lower_data; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_repository_text_values_on_lower_data ON public.repository_text_values USING hash (lower((data)::text));
+
+
+--
+-- Name: index_repository_text_values_on_unique_data; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_repository_text_values_on_unique_data ON public.repository_text_values USING btree (unique_column_id, md5(
+CASE
+    WHEN unique_case_sensitive THEN (data)::text
+    ELSE lower((data)::text)
+END)) WHERE (unique_column_id IS NOT NULL);
 
 
 --
@@ -11211,6 +11268,16 @@ SET search_path TO "$user", public;
 INSERT INTO "schema_migrations" (version) VALUES
 ('20261208100000'),
 ('20261202100000'),
+('20261216120000'),
+('20261216100000'),
+('20261214100000'),
+('20261203108014'),
+('20261125100000'),
+('20261118110000'),
+('20261118100000'),
+('20261117100000'),
+('20261109100100'),
+('20261109100000'),
 ('20261016090734'),
 ('20261007123511'),
 ('20261002090000'),

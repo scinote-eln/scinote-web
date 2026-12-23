@@ -60,6 +60,12 @@ describe RepositoryActions::DuplicateRows do
       expect(repository.repository_rows.reload.size).to eq 6
     end
 
+    it 'numbers repeated duplicates of the same item' do
+      3.times { described_class.new(user, repository, [@rows_ids.first]).call }
+
+      expect(repository.repository_rows.order(:id).last(3).map(&:name)).to eq(['row (0) (1)', 'row (0) (2)', 'row (0) (3)'])
+    end
+
     it 'generates an exact duplicate of the row with custom column values' do
       described_class.new(user, repository, [@rows_ids.first]).call
       duplicated_row = repository.repository_rows.order('created_at ASC').last

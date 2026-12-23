@@ -7,15 +7,14 @@ module RepositoryColumnsHelper
       .inject(:merge)
   end
 
-  def repository_columns_ordered_by_state(repository_row)
-    repository = repository_row.repository
+  def repository_columns_ordered_by_state(repository, archived: false)
     columns = repository.repository_columns.order(:id).to_a
     return columns if columns.blank?
 
     columns_by_id = columns.index_by(&:id)
     stock_column = columns.find { |column| column.data_type == 'RepositoryStockValue' }
 
-    view_mode = repository_row.archived? ? 'archived' : 'active'
+    view_mode = archived ? 'archived' : 'active'
     table_state = current_user.user_settings.find_by(key: "repository_table_#{repository.id}_#{view_mode}_table_state")
     columns_state = table_state&.value&.dig('columnsState')
     return columns if columns_state.blank?

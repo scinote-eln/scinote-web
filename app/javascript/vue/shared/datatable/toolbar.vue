@@ -87,16 +87,21 @@
         </component>
       </template>
       <FilterDropdown v-if="filters.length && !disabled" :filters="filters" @applyFilters="applyFilters" :data-e2e="'e2e-BT-topToolbar-filters'"/>
-      <button
+      <span
         v-if="currentViewRender === 'table' && !hideColumnsManagment"
-        @click="showColumnsModal = true"
-        :disabled="disabled"
-        :data-e2e="'e2e-BT-topToolbar-manageColumns'"
-        :data-sn-tooltip="i18n.t('experiments.table.column_display_modal.title')"
-        class="btn btn-light icon-btn btn-black"
+        class="inline-flex"
+        :data-sn-tooltip="manageColumnsTooltip"
       >
-        <i class="sn-icon sn-icon-manage-columns"></i>
-      </button>
+        <button
+          id="manage-columns"
+          @click="showColumnsModal = true"
+          :disabled="disabled || !canManageColumns"
+          :data-e2e="'e2e-BT-topToolbar-manageColumns'"
+          class="btn btn-light icon-btn btn-black"
+        >
+          <i class="sn-icon sn-icon-manage-columns"></i>
+        </button>
+      </span>
       <GeneralDropdown v-if="currentViewRender === 'cards'" ref="dropdown" position="right">
         <template v-slot:field>
           <button class="btn btn-light icon-btn btn-black" :disabled="disabled">
@@ -124,6 +129,7 @@
       <component
         :is="ColumnsModalComponent"
         :tableState="tableState"
+        :tableStatePermissions="tableStatePermissions"
         :columnDefs="columnDefs"
         v-bind="manageColumnsModalProps"
         @hideColumn="(column) => $emit('hideColumn', column)"
@@ -156,6 +162,7 @@ import ColumnsModal from './modals/columns.vue';
 import ConfirmationModal from '../confirmation_modal.vue';
 import Search from './search.vue';
 import tooltipMixin from '../../mixins/tooltipMixin.js';
+import { canOverride, FULL_TABLE_STATE_PERMISSIONS } from './table_state.js';
 
 export default {
   name: 'Toolbar',
@@ -195,6 +202,10 @@ export default {
     tableState: {
       type: Object
     },
+    tableStatePermissions: {
+      type: Object,
+      default: () => ({ ...FULL_TABLE_STATE_PERMISSIONS })
+    },
     order: {
       type: Object
     },
@@ -219,6 +230,9 @@ export default {
     manageColumnsModalProps: {
       type: Object,
       default: () => ({})
+    },
+    manageColumnsDisabledTooltip: {
+      type: String
     }
   },
   data() {
@@ -284,6 +298,14 @@ export default {
     },
     sortableColumns() {
       return this.columnDefs.filter((column) => column.sortable);
+    },
+    canManageColumns() {
+      return ['columnsVisibility', 'columnsOrder', 'columnsPinning'].some((attribute) => this.canOverrideState(attribute));
+    },
+    manageColumnsTooltip() {
+      if (!this.canManageColumns && this.manageColumnsDisabledTooltip) return this.manageColumnsDisabledTooltip;
+
+      return this.i18n.t('experiments.table.column_display_modal.title');
     }
   },
   watch: {
@@ -299,6 +321,9 @@ export default {
     }
   },
   methods: {
+    canOverrideState(attribute) {
+      return canOverride(this.tableStatePermissions, attribute);
+    },
     openSearch() {
       this.showSearch = true;
     },

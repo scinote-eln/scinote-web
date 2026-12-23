@@ -1,61 +1,59 @@
-<%
-  icons_list = []
-  icons_file = File.join(Rails.root, 'vendor', 'assets', 'stylesheets', 'sn-icon-font.css')
-  File.open(icons_file, 'r') do |f|
-    f.each_line do |line|
-      if line.match(/sn-icon-([a-z0-9-]+):before/)
-        icons_list << $1
-      end
-    end
-  end
+<%# The page renders from QaTools::DesignElementsHelper::DESIGN_ELEMENT_SECTIONS. To add a component, add its partial and one entry there. %>
+<% sections = QaTools::DesignElementsHelper::DESIGN_ELEMENT_SECTIONS %>
+<% partial_locals = { icons_list: design_element_icons, colors_list: design_element_colors } %>
+<% kind_classes = { 'CSS' => 'bg-sn-background-blue text-sn-blue', 'Vue' => 'bg-sn-background-green text-sn-black', 'Token' => 'bg-sn-super-light-grey text-sn-dark-grey' } %>
 
-  colors_list = []
-  tailwind_file = File.join(Rails.root, 'config', 'tailwind.config.js')
-  File.open(tailwind_file, 'r') do |f|
-    f.each_line do |line|
-      if line.match(/['"]?(sn-[a-z0-9-]+)['"]?\s*:\s*['"]?([#a-zA-Z0-9]+)['"]?/)
-        colors_list << { name: $1, value: $2 } if $2.include?('#')
-      end
-    end
-  end
-%>
+<div class="design-elements -mx-4 px-4 py-4 bg-sn-super-light-grey grid grid-cols-[232px_minmax(0,1fr)] gap-6 items-start" data-e2e="e2e-design-elements">
+  <nav class="design-elements-toc sticky top-4 max-h-[calc(100vh-2rem)] overflow-y-auto bg-white rounded p-4 pr-2" aria-label="Design elements contents">
+    <div class="text-base font-semibold text-sn-black mb-3">Design elements</div>
+    <div class="sci-input-container-v2 right-icon input-sm mb-4 mr-2">
+      <input type="search" class="design-elements-filter" placeholder="Filter components" aria-label="Filter components" autocomplete="off" data-e2e="e2e-IF-designElements-filter">
+      <i class="sn-icon sn-icon-search"></i>
+    </div>
+    <% sections.each do |group| %>
+      <div class="design-elements-toc-group mb-4" data-family="<%= group[:family] %>">
+        <div class="text-xs font-semibold uppercase text-sn-grey mb-1"><%= group[:family] %></div>
+        <ul class="list-none p-0 m-0">
+          <% group[:items].each do |section| %>
+            <li data-name="<%= section[:name].downcase %>">
+              <a href="#<%= design_element_anchor(section) %>"
+                 class="design-elements-toc-link block py-1 pl-2.5 pr-2 -ml-0.5 border-0 border-l-2 border-solid border-transparent text-sm text-sn-dark-grey hover:text-sn-blue hover:bg-sn-super-light-grey hover:no-underline"
+                 data-e2e="e2e-TL-designElements-toc-<%= design_element_anchor(section) %>">
+                <%= section[:name] %>
+              </a>
+            </li>
+          <% end %>
+        </ul>
+      </div>
+    <% end %>
+    <p class="design-elements-empty text-sm text-sn-grey m-0 hidden">No component matches.</p>
+  </nav>
 
-<%= render partial: 'charts' %>
+  <div class="min-w-0">
+    <% sections.each do |group| %>
+      <div class="design-elements-family mb-8" data-family="<%= group[:family] %>">
+        <h2 class="text-xs font-semibold uppercase text-sn-grey mt-0 mb-2 ml-1"><%= group[:family] %></h2>
+        <% group[:items].each do |section| %>
+          <% anchor = design_element_anchor(section) %>
+          <section id="<%= anchor %>" class="design-elements-section bg-white rounded p-6 mb-4 scroll-mt-4" data-name="<%= section[:name].downcase %>" aria-labelledby="<%= anchor %>-title">
+            <header class="group flex items-center gap-2 flex-wrap pb-4 mb-4 border-0 border-b border-solid border-sn-light-grey">
+              <h1 id="<%= anchor %>-title" class="text-xl font-semibold m-0 text-sn-black" tabindex="-1"><%= section[:name] %></h1>
+              <button type="button" class="btn btn-light btn-xs icon-btn design-elements-copy-link opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                      data-anchor="<%= anchor %>" title="Copy link to #<%= anchor %>" aria-label="Copy link to <%= section[:name] %>"
+                      data-e2e="e2e-BT-designElements-copyLink-<%= anchor %>">
+                <i class="sn-icon sn-icon-link"></i>
+              </button>
+              <span class="ml-auto flex items-center gap-2 text-xs text-sn-grey">
+                <span class="font-semibold leading-5 px-2 rounded <%= kind_classes[section[:kind]] %>"><%= section[:kind] %></span>
+                <code class="bg-sn-super-light-grey text-sn-dark-grey px-1.5 rounded"><%= section[:code] %></code>
+              </span>
+            </header>
+            <%= render partial: section[:partial], locals: partial_locals %>
+          </section>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+</div>
 
-<%= render partial: 'table' %>
-
-<%= render partial: 'colors', locals: {colors_list: colors_list} %>
-
-<%= render partial: 'tags' %>
-
-<%= render partial: 'toast' %>
-
-<%= render partial: 'checkbox' %>
-
-<%= render partial: 'radio' %>
-
-<%= render partial: 'toggle' %>
-
-<%= render partial: 'breadcrumbs' %>
-
-<%= render partial: 'button', locals: {icons_list: icons_list} %>
-
-<%= render partial: 'inputs', locals: {icons_list: icons_list} %>
-
-<%= render partial: 'input_title'%>
-
-<%= render partial: 'select' %>
-
-<%= render partial: 'datepicker' %>
-
-<%= render partial: 'tabs' %>
-
-<%= render partial: 'pill_tab_group' %>
-
-<%= render partial: 'modals' %>
-
-<%= render partial: 'table' %>
-
-<%= render partial: 'icons', locals: {icons_list: icons_list} %>
-
-<%= render partial: 'misc' %>
+<%= javascript_include_tag 'qa_tools/design_elements', nonce: true %>

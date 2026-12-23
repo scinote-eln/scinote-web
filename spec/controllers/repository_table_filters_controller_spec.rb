@@ -55,15 +55,19 @@ describe RepositoryTableFiltersController, type: :controller do
     end
 
     it 'is forbidden for a repository the user cannot read' do
-      pending 'bug: can_read_repository?(nil) raises ArgumentError (500) instead of rendering 403'
       other_repository = create :repository
       get :index, params: { repository_id: other_repository.id }, format: :json
       expect(response).to have_http_status(:forbidden)
     end
 
     it 'is forbidden for a missing repository' do
-      pending 'bug: can_read_repository?(nil) raises ArgumentError (500) instead of rendering 403'
       get :index, params: { repository_id: 0 }, format: :json
+      expect(response).to have_http_status(:forbidden)
+    end
+
+    it 'is forbidden for a repository snapshot' do
+      snapshot = create :repository_snapshot, original_repository: repository
+      get :index, params: { repository_id: snapshot.id }, format: :json
       expect(response).to have_http_status(:forbidden)
     end
   end

@@ -1,6 +1,6 @@
 <template>
   <div v-click-outside="close"
-       @focus="open"
+       @focus="onFocus"
        @keydown="keySelectOptions($event)"
        tabindex="0" class="w-full focus:outline-none"
        :data-e2e="e2eValue"
@@ -10,11 +10,12 @@
       class="px-3 py-1 rounded flex items-center cursor-pointer grow"
       @click="open"
       :class="[{
-        'border border-solid': !borderless,
-        '!border-sn-science-blue': isOpen && !borderless,
-        '!border-sn-light-grey': !isOpen && !borderless,
+        'border border-solid': !borderless || error,
+        '!border-sn-delete-red': error,
+        '!border-sn-science-blue': isOpen && !borderless && !error,
+        '!border-sn-light-grey': !isOpen && !borderless && !error,
         'bg-sn-super-light-grey': disabled,
-        'pl-0': borderless
+        'pl-0': borderless && !error
       }]"
       :style="sizeStyle"
     >
@@ -154,7 +155,8 @@ export default {
     e2eValue: { type: String, default: '' },
     ajaxMethod: { type: String, default: 'get' },
     oneLineLabel: { type: Boolean, default: false },
-    hideSelectAll: { type: Boolean, default: false }
+    hideSelectAll: { type: Boolean, default: false },
+    error: { type: Boolean, default: false }
   },
   directives: {
     'click-outside': vOnClickOutside
@@ -362,6 +364,16 @@ export default {
       }
       return this.newValue === value;
     },
+    onFocus() {
+      if (this.restoringFocus) return;
+
+      this.open();
+    },
+    restoreFocus() {
+      this.restoringFocus = true;
+      this.$el.focus({ preventScroll: true });
+      this.restoringFocus = false;
+    },
     open() {
       if (this.disabled || this.isOpen) return;
 
@@ -382,13 +394,14 @@ export default {
       this.query = '';
       this.$emit('change', this.newValue, '');
     },
-    close(e) {
+    close(e, { keepFocus = false } = {}) {
       if (e && e.target.closest('.sn-select-dropdown')) return;
 
       if (!this.isOpen) return;
 
       this.$nextTick(() => {
         this.isOpen = false;
+        if (keepFocus) this.restoreFocus();
         this.$emit('close');
         if (this.valueChanged) {
           this.$emit('change', this.newValue, this.getLabels(this.newValue));
@@ -411,7 +424,7 @@ export default {
       } else {
         this.newValue = value;
         this.$nextTick(() => {
-          this.close();
+          this.close(null, { keepFocus: true });
         });
       }
     },

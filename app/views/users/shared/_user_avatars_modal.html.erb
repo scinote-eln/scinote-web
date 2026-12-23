@@ -13,7 +13,7 @@
           <div class="upload-block">
               <div class="current-avatar">
                 <%= image_tag avatar_path(current_user, :thumb) %>
-                <%= file_field_tag :raw_avatar, style: "display:none" %>
+                <%= file_field_tag :raw_avatar, accept: 'image/png,image/gif,image/jpeg', style: "display:none" %>
                 <%= hidden_field_tag :new_avatar, "" %>
               </div>
               <div class="avatar-preview-container" style="display:none"></div>

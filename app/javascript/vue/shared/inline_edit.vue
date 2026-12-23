@@ -41,7 +41,9 @@
       class="grid sci-cursor-edit leading-5 border-0 outline-none border-solid border-y border-transparent"
       :class="{ 'text-sn-grey font-normal': isBlank, 'whitespace-pre-line py-1': !singleLine }"
       :data-e2e="`e2e-TX-${dataE2e}`"
+      :tabindex="focusable ? 0 : null"
       @click="enableEdit($event)"
+      @focus="focusable && enableEdit()"
     >
       <span :class="{'truncate py-1': singleLine }" :title="sa_value || placeholder" v-if="smartAnnotation" v-html="sa_value || placeholder" ></span>
       <span :class="{'truncate py-1': singleLine}" :title="newValue || placeholder" v-else>{{newValue || placeholder}}</span>
@@ -83,13 +85,16 @@ export default {
     defaultValue: { type: String, default: '' },
     singleLine: { type: Boolean, default: true },
     preventLeavingUntilFilled: { type: Boolean, default: false },
-    dataE2e: { type: String, default: '' }
+    dataE2e: { type: String, default: '' },
+    errorMessage: { type: String, default: null },
+    focusable: { type: Boolean, default: false }
   },
   data() {
     return {
       editing: false,
       dirty: false,
-      newValue: ''
+      newValue: '',
+      rejectedValue: null
     };
   },
   mixins: [UtilsMixin],
@@ -119,6 +124,16 @@ export default {
     },
     autofocus() {
       this.handleAutofocus();
+    },
+    errorMessage(newVal) {
+      if (!newVal) {
+        this.rejectedValue = null;
+        return;
+      }
+
+      this.rejectedValue = this.newValue.trim();
+      this.dirty = true;
+      this.enableEdit();
     }
   },
   computed: {
@@ -160,6 +175,10 @@ export default {
             }
           )
         );
+      }
+
+      if (this.errorMessage && this.rejectedValue !== null && this.newValue.trim() === this.rejectedValue) {
+        return this.errorMessage;
       }
 
       this.removePreventFromLeaving(document.body);

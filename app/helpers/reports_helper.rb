@@ -47,7 +47,8 @@ module ReportsHelper
 
   def assigned_repository_or_snapshot(my_module, repository)
     if repository.is_a?(RepositorySnapshot)
-      return my_module.repository_snapshots.find_by(parent_id: repository.parent_id, selected: true)
+      return my_module.repository_snapshots.find_by(parent_id: repository.parent_id, selected: true) ||
+             my_module.repository_snapshots.where(parent_id: repository.parent_id).order(created_at: :desc).first
     end
 
     return nil unless my_module.assigned_repositories.exists?(id: repository.id)

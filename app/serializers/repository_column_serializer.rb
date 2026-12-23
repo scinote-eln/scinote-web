@@ -4,7 +4,11 @@ class RepositoryColumnSerializer < ActiveModel::Serializer
   include Rails.application.routes.url_helpers
   include InputSanitizeHelper
 
-  attributes :message, :name, :data_type, :metadata, :column_items
+  attributes :message, :name, :data_type, :metadata, :column_items, :mandatory
+
+  def mandatory
+    RepositoryBase.inventory_integrity_enabled? && object.mandatory
+  end
 
   def column_items
     if object.data_type == 'RepositoryListValue'

@@ -85,6 +85,15 @@
     });
   }
 
+  function initStatusRefreshListener() {
+    $statusContainer.off('refreshStatus').on('refreshStatus', () => {
+      $.get($statusContainer.data('status-partial-url'), (partialData) => {
+        $statusContainer.html(partialData.html);
+        $statusContainer.trigger('statusChanged');
+      });
+    });
+  }
+
   function handleStatusState(state) {
     if (!state || !$statusContainer.length) return;
 
@@ -137,6 +146,7 @@
   function initStatus() {
     initStatusFlowModal();
     applyTaskStatusChangeCallBack();
+    initStatusRefreshListener();
     subscribeToStatusChannel();
   }
 

@@ -335,6 +335,8 @@ class Experiment < ApplicationRecord
   # If a module with given ID doesn't exist (or experiment ID)
   # it's obviously not updated. Any connection on module is destroyed.
   def move_modules(to_move, current_user)
+    affected_group_ids = []
+
     to_move.each do |id, experiment_id|
       my_module = my_modules.find_by(id: id)
       experiment = Experiment.managable_by_user(current_user).find_by(id: experiment_id)
@@ -342,6 +344,9 @@ class Experiment < ApplicationRecord
 
       experiment_original = my_module.experiment
       my_module.experiment = experiment
+
+      affected_group_ids << my_module.my_module_group_id if my_module.my_module_group_id.present?
+      my_module.my_module_group = nil
 
       # Calculate new module position
       new_pos = my_module.get_new_position
@@ -369,6 +374,11 @@ class Experiment < ApplicationRecord
                                                experiment_new: experiment.id
                                              })
     end
+
+    return if affected_group_ids.empty?
+
+    MyModuleGroup.where(id: affected_group_ids).destroy_all
+    update_module_groups(current_user)
   end
 
   # Move module groups; this method accepts a map where keys

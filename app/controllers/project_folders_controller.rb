@@ -11,7 +11,7 @@ class ProjectFoldersController < ApplicationController
   before_action :load_current_folder, only: %i(new)
   before_action :load_project_folder, only: %i(edit update)
   before_action :check_create_permissions, only: %i(new create)
-  before_action :check_manage_permissions, only: %i(move_to)
+  before_action :check_manage_permissions, only: %i(move_to edit update)
 
   def tree
     render json: folders_tree(current_team, current_user)
@@ -185,6 +185,11 @@ class ProjectFoldersController < ApplicationController
 
   def log_activity(type_of, subject, items = {})
     Activities::CreateActivityService
-      .call(activity_type: type_of, owner: current_user, team: subject.team, subject: subject, message_items: items)
+      .call(activity_type: type_of,
+            owner: current_user,
+            team: subject.team,
+            subject: subject,
+            project: (subject if subject.is_a?(Project)),
+            message_items: items)
   end
 end

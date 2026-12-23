@@ -157,5 +157,34 @@ describe SmartAnnotationsController, type: :controller do
       get :user, params: { tag: "@~#{outsider.id.base62_encode}" }, format: :json
       expect(json['info']).to include(I18n.t('atwho.users.not_in_this_team'))
     end
+
+    context 'with out of team mentions disabled' do
+      around do |example|
+        Rails.configuration.x.disable_out_of_team_mentions = true
+        example.run
+      ensure
+        Rails.configuration.x.disable_out_of_team_mentions = false
+      end
+
+      it 'returns profile info for a team member' do
+        member = create :user, full_name: 'Team Member'
+        create :user_assignment, user: member, assignable: team, user_role: owner_role
+        get :user, params: { tag: "@~#{member.id.base62_encode}" }, format: :json
+        expect(json).to include('name' => 'Team Member', 'email' => member.email)
+      end
+
+      it 'hides a user outside of the current team' do
+        outsider = create :user
+        get :user, params: { tag: "@~#{outsider.id.base62_encode}" }, format: :json
+        expect(response).to have_http_status(:not_found)
+        expect(json).to eq('hidden' => true)
+      end
+
+      it 'hides an unknown user the same way' do
+        get :user, params: { tag: "@~#{(user.id + 100_000).base62_encode}" }, format: :json
+        expect(response).to have_http_status(:not_found)
+        expect(json).to eq('hidden' => true)
+      end
+    end
   end
 end
