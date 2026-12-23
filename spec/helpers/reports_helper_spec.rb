@@ -75,6 +75,44 @@ describe ReportsHelper, type: :helper do
       expect(helper.render_report_element(element_for(:my_module, my_module: my_module))).to include(my_module.name)
     end
 
+    context 'with a form in a task result' do
+      let(:result) { create :result, my_module: my_module, user: user, name: 'Result with form' }
+      let(:form) { create :form, team: team, created_by: user, last_modified_by: user, name: 'PDF result form' }
+
+      before do
+        MyModuleStatusFlow.ensure_default
+        my_module.update!(my_module_status: MyModuleStatus.first)
+        create_user_assignment(my_module, owner_role, user)
+        answered = create :form_field, form: form, created_by: user, name: 'PDF answered field', position: 0,
+                                       data: { type: 'TextField' }
+        create :form_field, form: form, created_by: user, name: 'PDF empty field', position: 1,
+                            data: { type: 'TextField' }
+        form_response = create :form_response, :submitted, form: form, created_by: user, submitted_by: user,
+                                                           parent: result, step_orderable_element: nil
+        create :result_orderable_element, result: result, orderable: form_response, position: 0
+        form_response.create_value!(user, answered, 'pdf answer')
+      end
+
+      it 'renders the result form with all its fields when result forms are on' do
+        assign(:settings, { 'task' => { 'result_forms' => true } })
+
+        html = helper.render_report_element(element_for(:my_module, my_module: my_module))
+
+        expect(html).to include('Result with form', 'PDF result form', 'PDF answered field', 'pdf answer',
+                                'PDF empty field')
+      end
+
+      it 'leaves the result form out when result forms are off' do
+        assign(:settings, { 'task' => { 'text_results' => true, 'result_forms' => false } })
+
+        html = helper.render_report_element(element_for(:my_module, my_module: my_module))
+
+        expect(html).to include('Result with form')
+        expect(html).not_to include('PDF result form')
+        expect(html).not_to include('pdf answer')
+      end
+    end
+
     it 'returns nil for an inventory the user cannot read' do
       foreign_repository = create :repository
 

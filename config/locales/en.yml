@@ -950,6 +950,7 @@ en:
           pdf_warning: "This may increase report generation time."
           table_results: "Result tables"
           text_results: "Result texts"
+          result_forms: "Result forms"
           results_comments: "Result comments"
           additional_content: "Additional content"
           task_activity: "Include task activity"

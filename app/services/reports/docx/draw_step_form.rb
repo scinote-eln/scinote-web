@@ -6,6 +6,10 @@ module Reports
       def draw_step_forms(form_response)
         return unless @settings.dig('task', 'protocol', 'step_forms')
 
+        draw_form_response(form_response)
+      end
+
+      def draw_form_response(form_response)
         team = @report_team
         user = @user
         color = @color

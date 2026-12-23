@@ -59,6 +59,7 @@ class Report < ApplicationRecord
       file_results: true,
       file_results_previews: false,
       table_results: true,
+      result_forms: true,
       text_results: true,
       archived_results: true,
       result_comments: true,

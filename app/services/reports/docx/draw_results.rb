@@ -10,7 +10,7 @@ module Reports::Docx::DrawResults
 
     results = @settings.dig('task', 'archived_results') ? my_module.results : my_module.results.active
 
-    if results.any? && (%w(file_results table_results text_results).any? { |k| @settings.dig('task', k) })
+    if results.any? && %w(file_results table_results text_results result_forms).any? { |k| @settings.dig('task', k) }
       if with_my_module_name
         @docx.h3 do
           link  my_module.name,
@@ -54,6 +54,8 @@ module Reports::Docx::DrawResults
             draw_result_table(element)
           elsif @settings.dig('task', 'text_results') && element.is_a?(ResultText)
             draw_result_text(element)
+          elsif @settings.dig('task', 'result_forms') && element.is_a?(FormResponse)
+            draw_form_response(element)
           end
         end
         draw_result_comments(result) if @settings.dig('task', 'result_comments')
