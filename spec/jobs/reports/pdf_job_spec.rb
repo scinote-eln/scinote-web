@@ -249,6 +249,23 @@ describe Reports::PdfJob, type: :job do
       expect(merge_calls.size).to eq 1
     end
 
+    it 'merges the original file without generating a preview for PDF assets' do
+      asset.file.attach(io: StringIO.new('%PDF-1.4 original'), filename: 'doc.pdf', content_type: 'application/pdf')
+      merged_content = nil
+      allow(Open3).to receive(:capture3) do |*args|
+        merged_content = File.binread(args[2])
+        File.binwrite(args.last, '%PDF merged previews')
+        ['', '', instance_double(Process::Status, success?: true)]
+      end
+      expect(PdfPreviewJob).not_to receive(:perform_now)
+
+      run_job
+
+      expect(merged_content).to eq '%PDF-1.4 original'
+      expect(report.reload.pdf_file.download).to eq '%PDF merged previews'
+      expect(report).to be_pdf_ready
+    end
+
     it 'ignores assets that cannot be previewed' do
       asset.file.attach(io: StringIO.new('img'), filename: 'picture.png')
       expect(PdfPreviewJob).not_to receive(:perform_now)

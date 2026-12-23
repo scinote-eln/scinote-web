@@ -12,7 +12,7 @@ module Reports
 
     queue_as :reports
 
-    PREVIEW_EXTENSIONS = %w(docx pdf).freeze
+    APPENDABLE_EXTENSIONS = %w(docx pdf).freeze
 
     def perform(report_id, user_id:)
       @report = Report.find(report_id)
@@ -129,13 +129,16 @@ module Reports
           order_results_for_report(results, @report.settings.dig(:task, :result_order)).each do |result|
             assets = include_archived ? result.assets : result.assets.active
             assets.each do |asset|
-              next unless PREVIEW_EXTENSIONS.include?(asset.file.blob.filename.extension.downcase)
+              next unless APPENDABLE_EXTENSIONS.include?(asset.file.blob.filename.extension.downcase)
 
-              if !asset.file_pdf_preview.attached? || (asset.file.created_at > asset.file_pdf_preview.created_at)
+              if !asset.pdf? &&
+                 (!asset.file_pdf_preview.attached? || (asset.file.created_at > asset.file_pdf_preview.created_at))
                 PdfPreviewJob.perform_now(asset.id)
                 asset.reload
               end
-              asset.file_pdf_preview.open(tmpdir: tmp_dir) do |file|
+              # PDF files are merged as they are, LibreOffice can't convert PDF to PDF
+              pdf_attachment = asset.pdf? ? asset.file : asset.file_pdf_preview
+              pdf_attachment.open(tmpdir: tmp_dir) do |file|
                 @file = merge_pdf_files(file, @file)
               end
             end
