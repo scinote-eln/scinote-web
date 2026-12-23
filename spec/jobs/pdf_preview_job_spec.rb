@@ -44,6 +44,18 @@ describe PdfPreviewJob, type: :job do
     end
   end
 
+  it 'skips the conversion for PDF files and clears the processing flag' do
+    asset.file.attach(io: StringIO.new('%PDF-1.4'), filename: 'doc.pdf', content_type: 'application/pdf')
+    asset.update_column(:pdf_preview_processing, true)
+    expect(PdfPreviewService).not_to receive(:new)
+
+    described_class.perform_now(asset.id)
+
+    asset.reload
+    expect(asset.pdf_preview_processing).to be false
+    expect(asset.file.blob.metadata['preview_failed']).to be_nil
+  end
+
   it 'discards the job quietly when the asset does not exist' do
     expect(PdfPreviewService).not_to receive(:new)
     allow(Rails.logger).to receive(:error)

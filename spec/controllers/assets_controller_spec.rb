@@ -840,6 +840,15 @@ describe AssetsController, type: :controller do
         get :pdf_preview, params: { id: step_asset.asset.id }
         expect(response).to have_http_status(:accepted)
       end
+
+      it 'redirects to the original file for PDF files without generating a preview' do
+        asset = step_asset.asset
+        asset.file.attach(io: StringIO.new('%PDF-1.4'), filename: 'doc.pdf', content_type: 'application/pdf')
+        expect(PdfPreviewJob).not_to receive(:perform_later)
+        get :pdf_preview, params: { id: asset.id }
+        expect(response).to have_http_status(:redirect)
+        expect(response.location).to include 'doc.pdf'
+      end
     end
 
     describe 'POST #update_image' do
