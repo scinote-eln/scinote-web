@@ -40,4 +40,31 @@ describe Asset, type: :model do
     it { should have_one :repository_asset_value }
     it { should have_one :repository_cell }
   end
+
+  describe 'PDF previews' do
+    let(:asset) { create :asset }
+
+    before { allow(Rails.application.config.x).to receive(:enable_pdf_previews).and_return(true) }
+
+    it 'uses the original file of PDF assets and does not generate a preview' do
+      asset.file.attach(io: StringIO.new('%PDF-1.4'), filename: 'doc.pdf', content_type: 'application/pdf')
+      expect(PdfPreviewJob).not_to receive(:perform_later)
+
+      asset.post_process_file
+
+      expect(asset.pdf_preview_ready?).to be true
+      expect(asset.pdf_attachment.name).to eq 'file'
+      expect(asset.reload.pdf_preview_processing).to be_falsey
+    end
+
+    it 'generates a preview for other documents' do
+      asset.file.attach(io: StringIO.new('text'), filename: 'doc.txt', content_type: 'text/plain')
+      expect(PdfPreviewJob).to receive(:perform_later).with(asset.id)
+
+      asset.post_process_file
+
+      expect(asset.pdf_attachment.name).to eq 'file_pdf_preview'
+      expect(asset.reload.pdf_preview_processing).to be true
+    end
+  end
 end

@@ -226,7 +226,7 @@ class AssetsController < ApplicationController
     return render plain: '', status: :not_acceptable unless previewable_document?(@asset.blob)
     return render plain: '', status: :accepted unless @asset.pdf_preview_ready?
 
-    redirect_to @asset.file_pdf_preview.url
+    redirect_to @asset.pdf_attachment.url
   end
 
   def create_start_edit_image_activity
