@@ -118,13 +118,17 @@ module Reports
     end
 
     def append_result_asset_previews
+      include_archived = @report.settings.dig(:task, :archived_results)
+
       Dir.mktmpdir do |tmp_dir|
         @report.report_elements.my_module.each do |my_module_element|
           next unless can_read_my_module?(@user, my_module_element.my_module)
 
           results = my_module_element.my_module.results
+          results = results.active unless include_archived
           order_results_for_report(results, @report.settings.dig(:task, :result_order)).each do |result|
-            result.assets.each do |asset|
+            assets = include_archived ? result.assets : result.assets.active
+            assets.each do |asset|
               next unless PREVIEW_EXTENSIONS.include?(asset.file.blob.filename.extension.downcase)
 
               if !asset.file_pdf_preview.attached? || (asset.file.created_at > asset.file_pdf_preview.created_at)
