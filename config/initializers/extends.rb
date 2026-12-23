@@ -759,12 +759,25 @@ class Extends
     result_asset_title_changed: 528,
     result_template_asset_title_changed: 529,
     item_asset_title_changed: 530,
-    repository_snapshot_deleted_without_parent: 531
+    repository_snapshot_deleted_without_parent: 531,
+    result_template_form_added: 544,
+    result_template_form_deleted: 545,
+    result_template_form_moved: 546,
+    lock_result_template_form: 547,
+    unlock_result_template_form: 548,
+    result_form_added: 549,
+    result_form_deleted: 550,
+    result_form_moved: 551,
+    result_form_archived: 552,
+    result_form_restored: 553,
+    result_form_field_edited: 554,
+    result_form_submitted: 555,
+    result_form_reopened: 556
   }
 
   ACTIVITY_GROUPS = {
     projects: [*0..7, 32, 33, 34, 95, 108, 65, 109, *158..162, 241, 242, 243, *370..378, *390..392, 408],
-    task_results: [23, 26, 25, 42, 24, 40, 41, 99, 110, 122, 116, 128, *246..248, *257..273, *284..291, 301, 303, 306, 328, *477..486, 528],
+    task_results: [23, 26, 25, 42, 24, 40, 41, 99, 110, 122, 116, 128, *246..248, *257..273, *284..291, 301, 303, 306, 328, *477..486, 528, *549..556],
     task: [8, 58, 9, 59, *10..14, 35, 36, 37, 53, 54, *60..63, 138, 139, 140, 64, 66, 106, 126, 120, 132,
            148, 166, 394, 395, 396, 406, 411, 453, 454, 531],
     task_protocol: [15, 22, 16, 18, 19, 20, 21, 17, 38, 39, 100, 111, 45, 46, 47, 121, 124, 115, 118, 127, 130, 137,
@@ -778,7 +791,7 @@ class Extends
                           83, 101, 112, 123, 125, 117, 119, 129, 131, 187, 186,
                           190, 191, *204..215, 220, 223, 227, 228, 229, *230..235,
                           *237..240, *253..256, *279..283, 300, 304, 307, 330, *353..355, 360, *387..389, 409, *416..450,
-                          *498..519, 520, 521, 527, 529],
+                          *498..519, 520, 521, 527, 529, *544..548],
     team: [92, 94, 93, 97, 104, 244, 245, *379..383, *412..415, *487..492],
     label_templates: [*216..219],
     storage_locations: [*309..315, 361],

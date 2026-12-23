@@ -112,9 +112,19 @@ describe FormFieldValuesController, type: :controller do
         user.update!(current_team_id: team.id)
       end
 
-      it 'creates the value without logging the step form field activity' do
-        expect { action }.not_to change(Activity, :count)
+      it 'creates the value and logs result_form_field_edited' do
+        expect { action }.to change(Activity.where(type_of: :result_form_field_edited), :count).by(1)
         expect(response).to have_http_status(:success)
+
+        activity = Activity.where(type_of: :result_form_field_edited).last
+        expect(activity.owner).to eq user
+        expect(activity.subject).to eq result
+        expect(activity.project).to eq project
+        expect(activity.message_items['form_field_name']).to eq 'Observations'
+        expect(activity.message_items.dig('form', 'id')).to eq form.id
+        expect(activity.message_items.dig('result', 'id')).to eq result.id
+        expect(activity.message_items.dig('my_module', 'id')).to eq my_module.id
+        expect(Activity.where(type_of: :task_step_form_field_edited)).to be_empty
 
         value = form_response.form_field_values.latest.find_by(form_field: form_field)
         expect(value).to be_a FormTextFieldValue

@@ -21,6 +21,7 @@ module ResultElements
       ActiveRecord::Base.transaction do
         @form_response = FormResponse.create!(form: @form, created_by: current_user, parent: @result)
         create_in_result!(@result, @form_response)
+        log_result_activity(:form_added, { form: @form.id })
       end
 
       render json: ResultFormResponseSerializer.new(@form_response, scope: { user: current_user }).as_json
@@ -32,6 +33,7 @@ module ResultElements
       render_403 and return unless can_submit_form_response?(@form_response)
 
       @form_response.submit!(current_user)
+      log_result_activity(:form_submitted, { form: @form_response.form.id })
 
       render json: ResultFormResponseSerializer.new(@form_response, scope: { user: current_user }).as_json
     end
@@ -40,6 +42,7 @@ module ResultElements
       render_403 and return unless can_reset_form_response?(@form_response)
 
       new_form_response = @form_response.reset!(current_user)
+      log_result_activity(:form_reopened, { form: @form_response.form.id })
 
       render json: ResultFormResponseSerializer.new(new_form_response, scope: { user: current_user }).as_json
     end
@@ -52,6 +55,16 @@ module ResultElements
         @form_response.result_orderable_element.update!(result: target, position: target.next_element_position)
         @form_response.update!(parent: target)
         @result.normalize_elements_position
+
+        model_key = @result.class.model_name.param_key
+        log_result_activity(
+          :form_moved,
+          {
+            form: @form_response.form.id,
+            "#{model_key}_original": @result.id,
+            "#{model_key}_destination": target.id
+          }
+        )
       end
 
       render json: ResultFormResponseSerializer.new(@form_response, scope: { user: current_user }).as_json
@@ -60,26 +73,14 @@ module ResultElements
     end
 
     def destroy
-      if @form_response.destroy
-        render json: {}, status: :ok
-      else
-        render json: { errors: @form_response.errors.full_messages }, status: :unprocessable_content
+      ActiveRecord::Base.transaction do
+        if @form_response.destroy
+          log_result_activity(:form_deleted, { form: @form_response.form.id })
+          render json: {}, status: :ok
+        else
+          render json: { errors: @form_response.errors.full_messages }, status: :unprocessable_content
+        end
       end
-    end
-
-    # No lock/unlock activities for result forms (no lock_result_template_form activity type)
-    def lock
-      @element.update!(locked: true)
-      head :ok
-    rescue ActiveRecord::RecordInvalid
-      head :unprocessable_content
-    end
-
-    def unlock
-      @element.update!(locked: false)
-      head :ok
-    rescue ActiveRecord::RecordInvalid
-      head :unprocessable_content
     end
 
     private
@@ -135,6 +136,14 @@ module ResultElements
 
     def restore_response
       render json: { message: I18n.t('protocols.steps.modals.restore_modal.restore_form_response') }
+    end
+
+    def log_archive_activity
+      log_result_activity(:form_archived, { form: @element.form.id })
+    end
+
+    def log_restore_activity
+      log_result_activity(:form_restored, { form: @element.form.id })
     end
   end
 end
