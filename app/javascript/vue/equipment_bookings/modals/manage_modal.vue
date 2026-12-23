@@ -267,6 +267,13 @@
         @confirm="onOverlapConfirm"
         @close="onOverlapClose"
       />
+      <SendUpdateModal
+        v-if="showSendUpdateModal"
+        @send="onSendUpdate(true)"
+        @dont-send="onSendUpdate(false)"
+        @back="onSendUpdateBack"
+        @close="onSendUpdateBack"
+      />
     </teleport>
   </div>
 </template>
@@ -281,6 +288,8 @@ import DateTimePicker from '../../shared/date_time_picker.vue';
 import TinymceEditor from '../../shared/tinymce_editor.vue';
 import RecurringScopeModal from './recurring_scope_modal.vue';
 import OverlapWarningModal from './overlap_warning_modal.vue';
+import SendUpdateModal from './send_update_modal.vue';
+import { hasOtherPeople } from '../event_helpers.js';
 import axios from '../../../packs/custom_axios.js';
 import {
   rows_list_team_repositories_path,
@@ -320,6 +329,8 @@ export default {
       creating: false,
       showRecurringScopeModal: false,
       showOverlapModal: false,
+      showSendUpdateModal: false,
+      pendingUpdatePayload: null,
       overlapItems: [],
       pendingSubmit: null,
       teamId: null,
@@ -456,7 +467,8 @@ export default {
     RepositoryRowSelector,
     TinymceEditor,
     RecurringScopeModal,
-    OverlapWarningModal
+    OverlapWarningModal,
+    SendUpdateModal
   },
   mixins: [modalMixin],
   methods: {
@@ -561,8 +573,33 @@ export default {
       this.checkOverlaps(
         check_update_overlaps_calendar_event_path(this.event.id),
         payload,
-        () => this.submitUpdate(payload)
+        () => this.askSendUpdate(payload)
       );
+    },
+    // Last step before saving an edit: ask whether to notify the people on the event, unless the editor is alone on it
+    askSendUpdate(payload) {
+      if (!hasOtherPeople(this.event.users)) {
+        this.submitUpdate({ ...payload, notify: false });
+        return;
+      }
+
+      this.pendingUpdatePayload = payload;
+      this.showSendUpdateModal = true;
+    },
+    onSendUpdate(notify) {
+      const payload = this.pendingUpdatePayload;
+
+      this.showSendUpdateModal = false;
+      this.pendingUpdatePayload = null;
+      this.submitUpdate({ ...payload, notify });
+    },
+    onSendUpdateBack() {
+      if (!this.showSendUpdateModal) return;
+
+      // back to the edit modal with the changes kept, nothing is saved
+      this.showSendUpdateModal = false;
+      this.pendingUpdatePayload = null;
+      this.creating = false;
     },
     checkOverlaps(url, payload, submit) {
       if (this.creating) return;

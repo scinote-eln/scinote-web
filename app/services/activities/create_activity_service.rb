@@ -11,13 +11,15 @@ module Activities
                    team:,
                    project: nil,
                    subject:,
-                   message_items: {})
+                   message_items: {},
+                   skip_notification: false)
       @activity = Activity.new
       @activity.type_of = activity_type
       @activity.owner = owner
       @activity.team = team
       @activity.subject = subject
       @activity.project = project if project
+      @activity.skip_notification = skip_notification
       @message_items = message_items
 
       @errors = {}

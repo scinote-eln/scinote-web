@@ -30,6 +30,13 @@
       @confirm="deleteRecurringEvent"
       @close="recurringEventToDelete = null"
     />
+    <SendUpdateModal
+      v-if="pendingDelete"
+      @send="confirmPendingDelete(true)"
+      @dont-send="confirmPendingDelete(false)"
+      @back="pendingDelete = null"
+      @close="pendingDelete = null"
+    />
   </div>
 </template>
 
@@ -43,6 +50,7 @@
   import StateMixin from '../mixins/user_state_mixin.js';
   import ConfirmationModal from '../shared/confirmation_modal.vue';
   import RecurringScopeModal from './modals/recurring_scope_modal.vue';
+  import SendUpdateModal from './modals/send_update_modal.vue';
   import {
     createCalendar,
     createViewDay,
@@ -60,7 +68,7 @@
   } from '../../routes.js';
 import { loadScript } from 'pdfjs-dist';
 import escapeHtml from '../shared/escape_html.js';
-import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData } from './event_helpers.js';
+import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData, hasOtherPeople } from './event_helpers.js';
 
   let calendarApp = null;
 
@@ -107,6 +115,7 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
       return {
         selectedEvent: null,
         recurringEventToDelete: null,
+        pendingDelete: null,
         pendingFocusEventId: null,
         eventsServicePlugin: null,
         eventModalPlugin: null,
@@ -272,7 +281,8 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
       ScheduleXCalendar,
       ManageModal,
       ConfirmationModal,
-      RecurringScopeModal
+      RecurringScopeModal,
+      SendUpdateModal
     },
     watch: {
       loadEvents() {
@@ -371,13 +381,26 @@ import { calendarsVariants, eventSubTypeColor, eventSubTypeKey, eventToFormData 
         }
 
         if (await this.$refs.deleteEventModal.show()) {
-          this.deleteEvent(event);
+          this.askSendDelete(event);
         }
       },
       deleteRecurringEvent(scope) {
         const event = this.recurringEventToDelete;
         this.recurringEventToDelete = null;
-        this.deleteEvent(event, { scope, occurrence_start_at: event.attributes.occurrence_start_at });
+        this.askSendDelete(event, { scope, occurrence_start_at: event.attributes.occurrence_start_at });
+      },
+      askSendDelete(event, params = {}) {
+        if (!hasOtherPeople(event.attributes.users.map((user) => user.id))) {
+          this.deleteEvent(event, { ...params, notify: false });
+          return;
+        }
+
+        this.pendingDelete = { event, params };
+      },
+      confirmPendingDelete(notify) {
+        const { event, params } = this.pendingDelete;
+        this.pendingDelete = null;
+        this.deleteEvent(event, { ...params, notify });
       },
       deleteEvent(event, params = {}) {
         axios.delete(event.attributes.urls.delete_url, { params })

@@ -144,23 +144,59 @@ class NotificationExtends
     },
     calendar_event_created_activity: {
       code: 493,
-      recipients_module: :AssignedCalendarEventRecipients
+      recipients_module: :CalendarEventParticipantRecipients
+    },
+    create_recurring_booking_event_activity: {
+      code: 532,
+      recipients_module: :CalendarEventParticipantRecipients
     },
     calendar_event_updated_activity: {
       code: 494,
-      recipients_module: :AssignedCalendarEventRecipients
+      recipients_module: :CalendarEventParticipantRecipients
+    },
+    update_booking_event_occurrence_activity: {
+      code: 533,
+      recipients_module: :CalendarEventParticipantRecipients
+    },
+    update_following_booking_events_activity: {
+      code: 534,
+      recipients_module: :CalendarEventParticipantRecipients
+    },
+    update_booking_event_series_activity: {
+      code: 535,
+      recipients_module: :CalendarEventParticipantRecipients
     },
     calendar_event_deleted_activity: {
       code: 495,
-      recipients_module: :DeletedCalendarEventRecipients
+      recipients_module: :CalendarEventParticipantRecipients
+    },
+    delete_booking_event_occurrence_activity: {
+      code: 536,
+      recipients_module: :CalendarEventParticipantRecipients
+    },
+    delete_following_booking_events_activity: {
+      code: 537,
+      recipients_module: :CalendarEventParticipantRecipients
+    },
+    delete_booking_event_series_activity: {
+      code: 538,
+      recipients_module: :CalendarEventParticipantRecipients
     },
     calendar_event_participant_created_activity: {
       code: 496,
       recipients_module: :CreatedCalendarEventRecipient
     },
-    calendar_event_participant_deleted_activity: {
-      code: 497,
-      recipients_module: :DeletedCalendarEventRecipients
+    add_user_to_booking_event_occurrence_activity: {
+      code: 539,
+      recipients_module: :CreatedCalendarEventRecipient
+    },
+    add_user_to_following_booking_events_activity: {
+      code: 540,
+      recipients_module: :CreatedCalendarEventRecipient
+    },
+    add_user_to_booking_event_series_activity: {
+      code: 541,
+      recipients_module: :CreatedCalendarEventRecipient
     }
   }
 
@@ -219,11 +255,20 @@ class NotificationExtends
       ],
       equipment_scheduling: %I[
         equipment_booking_reminder
-        calendar_event_updated_activity
-        calendar_event_deleted_activity
         calendar_event_created_activity
+        create_recurring_booking_event_activity
+        calendar_event_updated_activity
+        update_booking_event_occurrence_activity
+        update_following_booking_events_activity
+        update_booking_event_series_activity
+        calendar_event_deleted_activity
+        delete_booking_event_occurrence_activity
+        delete_following_booking_events_activity
+        delete_booking_event_series_activity
         calendar_event_participant_created_activity
-        calendar_event_participant_deleted_activity
+        add_user_to_booking_event_occurrence_activity
+        add_user_to_following_booking_events_activity
+        add_user_to_booking_event_series_activity
       ]
     },
     other: {

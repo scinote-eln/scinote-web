@@ -5,6 +5,9 @@ module GenerateNotificationModel
   include GlobalActivitiesHelper
 
   included do
+    # transient, lets the caller suppress the notification of a single activity
+    attr_accessor :skip_notification
+
     after_create :generate_notification
   end
 
@@ -22,6 +25,6 @@ module GenerateNotificationModel
   private
 
   def generate_notification
-    CreateNotificationFromActivityJob.perform_later(self) if notifiable?
+    CreateNotificationFromActivityJob.perform_later(self) if notifiable? && !skip_notification
   end
 end

@@ -1205,9 +1205,15 @@ en:
         close: "Close"
       overlap_warning_modal:
         title: "An event already exists"
-        description: "The following items are already booked at the same time as the event you’re trying to create:"
+        description: "The following items are already booked at the same time as the event you're trying to create:"
         change_event: "Change event"
         book_anyway: "Book anyway"
+      send_update_modal:
+        title: "Send an update?"
+        description: "Would you like to let everyone added to this event know of this change?"
+        back_to_editing: "Back to editing"
+        dont_send: "Don't send"
+        send: "Send"
       recurring_scope_modal:
         edit_title: "Edit recurring event"
         edit_description: "Select which event you want to apply these changes to:"

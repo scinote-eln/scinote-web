@@ -80,3 +80,14 @@ export function eventToFormData(event) {
     repeat_until: attributes.repeat_until
   };
 }
+
+function currentUserId() {
+  return parseInt(document.querySelector('meta[name="current-user-id"]')?.getAttribute('content'), 10);
+}
+
+// The "Send an update?" modal is skipped when nobody but the editor is on the event
+export function hasOtherPeople(userIds) {
+  const editorId = currentUserId();
+
+  return (userIds || []).some((id) => Number(id) !== editorId);
+}

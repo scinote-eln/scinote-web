@@ -139,6 +139,26 @@ describe CalendarEventReminderJob, type: :job do
         .with(hash_including(calendar_event_id: override.id, start_datetime: Time.current + 6.hours)).once
     end
 
+    it 'continues reminders in the new series after editing this and following events' do
+      recurring
+      described_class.perform_now
+      new_series = CalendarEvents::UpdateService.call(
+        event: recurring, subjects: [row], scope: 'following', occurrence_start_at: (Time.current + 1.day + 5.hours).iso8601,
+        params: ActionController::Parameters.new(start_datetime: (Time.current + 1.day + 6.hours).iso8601,
+                                                 end_datetime: (Time.current + 1.day + 7.hours).iso8601).permit!
+      )
+
+      Timecop.travel(Time.current + 1.day) do
+        described_class.perform_now
+      end
+
+      expect(new_series.id).not_to eq recurring.id
+      expect(EquipmentBookingReminderNotification).to have_received(:send_notifications)
+        .with(hash_including(calendar_event_id: recurring.id)).once
+      expect(EquipmentBookingReminderNotification).to have_received(:send_notifications)
+        .with(hash_including(calendar_event_id: new_series.id, start_datetime: Time.current + 1.day + 6.hours)).once
+    end
+
     it 'does not remind after the series has ended' do
       recurring.update!(frequency: 'CUSTOM', interval: 1, interval_unit: 'DAILY', repeat_count: 3)
       described_class.perform_now

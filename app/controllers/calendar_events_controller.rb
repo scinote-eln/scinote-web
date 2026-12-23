@@ -59,9 +59,10 @@ class CalendarEventsController < ApplicationController
       @calendar_event = CalendarEvent.new(calendar_event_params.merge(team: current_team, created_by: current_user))
       @subjects.each { |subject| @calendar_event.calendar_event_subjects.build(subject: subject) }
       @calendar_event.save!
-      log_activity(@calendar_event, @calendar_event.recurring? ? :create_recurring_booking_event : :calendar_event_created)
-      calendar_event_params[:user_ids]&.each do |user_id|
-        log_activity(@calendar_event, :calendar_event_participant_created, { user_target: user_id })
+      log_activity(@calendar_event, @calendar_event.recurring? ? :create_recurring_booking_event : :calendar_event_created,
+                   { participant_user_ids: @calendar_event.user_ids.join(',') })
+      @calendar_event.user_ids.each do |user_id|
+        log_activity(@calendar_event, :calendar_event_participant_created, { user_target: user_id }, notify: false)
       end
       calendar_event_annotation_notification
     end
@@ -73,7 +74,7 @@ class CalendarEventsController < ApplicationController
   end
 
   def update
-    participant_ids = Array(calendar_event_params[:user_ids])
+    participant_ids = Array(calendar_event_params[:user_ids]).compact_blank.map(&:to_i)
     current_participant_ids = @calendar_event.user_ids
     removed_ids = current_participant_ids - participant_ids
     new_ids = participant_ids - current_participant_ids
@@ -97,9 +98,13 @@ class CalendarEventsController < ApplicationController
       added_type = CalendarEvent.scoped_activity_type(:add_user, scope, :calendar_event_participant_created)
       removed_type = CalendarEvent.scoped_activity_type(:remove_user, scope, :calendar_event_participant_deleted)
 
-      log_activity(@calendar_event, updated_type) if @calendar_event.saved_changes? || subjects_changed
-      new_ids.each { |user_id| log_activity(@calendar_event, added_type, { user_target: user_id }) }
-      removed_ids.each { |user_id| log_activity(@calendar_event, removed_type, { user_target: user_id }) }
+      if @calendar_event.saved_changes? || subjects_changed
+        log_activity(@calendar_event, updated_type, { participant_user_ids: (@calendar_event.user_ids - new_ids).join(',') }, notify: notify_param)
+      end
+      new_ids.each do |user_id|
+        log_activity(@calendar_event, added_type, { user_target: user_id }, notify: notify_param)
+      end
+      removed_ids.each { |user_id| log_activity(@calendar_event, removed_type, { user_target: user_id }, notify: false) }
     end
 
     render json: @calendar_event, serializer: CalendarEventSerializer, user: current_user
@@ -109,31 +114,30 @@ class CalendarEventsController < ApplicationController
   end
 
   def destroy
+    scope = recurring_scope
+
     ActiveRecord::Base.transaction do
-      deleted_type = CalendarEvent.scoped_activity_type(:delete, recurring_scope, :calendar_event_deleted)
-      log_activity(@calendar_event, deleted_type, { participant_user_ids: @calendar_event.user_ids.join(',') })
+      series, key = @calendar_event.locate_occurrence!(params[:occurrence_start_at]) if scope
+      deleted_type = CalendarEvent.scoped_activity_type(:delete, scope, :calendar_event_deleted)
 
-      if params[:scope].blank? || !@calendar_event.part_of_series?
-        @calendar_event.destroy!
-      else
-        series, key = @calendar_event.locate_occurrence!(params[:occurrence_start_at])
+      participant_ids = scope.in?(%w(following all)) ? series.user_ids | @calendar_event.user_ids : @calendar_event.user_ids
+      log_activity(@calendar_event, deleted_type, { participant_user_ids: participant_ids.join(',') }, notify: notify_param)
 
-        case params[:scope]
-        when 'this'
-          (@calendar_event.recurring_event_id? ? @calendar_event : series.exception_at(key)).update!(cancelled: true)
-        when 'following'
-          series.exceptions.where(original_start_at: key..).destroy_all
-          series.first_occurrence?(key) ? series.destroy! : series.truncate_before!(key)
-        when 'all' then series.destroy!
-        else raise ArgumentError, "Invalid scope: #{params[:scope]}"
-        end
+      case scope
+      when nil then @calendar_event.destroy!
+      when 'this'
+        (@calendar_event.recurring_event_id? ? @calendar_event : series.exception_at(key)).update!(cancelled: true)
+      when 'following'
+        series.exceptions.where(original_start_at: key..).destroy_all
+        series.first_occurrence?(key) ? series.destroy! : series.truncate_before!(key)
+      when 'all' then series.destroy!
+      else raise ArgumentError, "Invalid scope: #{scope}"
       end
-
-      render json: { message: :ok }
-    rescue ActiveRecord::RecordInvalid, ArgumentError => e
-      render json: { errors: e.message }, status: :unprocessable_entity
-      raise ActiveRecord::Rollback
     end
+
+    render json: { message: :ok }
+  rescue ActiveRecord::RecordInvalid, ArgumentError => e
+    render json: { errors: e.message }, status: :unprocessable_entity
   end
 
   def check_create_overlaps
@@ -287,7 +291,7 @@ class CalendarEventsController < ApplicationController
     params[:scope] if params[:scope].present? && @calendar_event.part_of_series?
   end
 
-  def log_activity(calendar_event, type_of, message_items = {})
+  def log_activity(calendar_event, type_of, message_items = {}, notify: true)
     subject = calendar_event.subjects.first
 
     Activities::CreateActivityService
@@ -299,7 +303,12 @@ class CalendarEventsController < ApplicationController
               event: calendar_event.name,
               repository_row: subject.id,
               calendar_event_id: calendar_event.id
-            }.merge(message_items))
+            }.merge(message_items),
+            skip_notification: !notify)
+  end
+
+  def notify_param
+    ActiveModel::Type::Boolean.new.cast(params[:notify]) || false
   end
 
   def calendar_event_annotation_notification(old_description = nil)
