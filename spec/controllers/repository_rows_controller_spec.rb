@@ -61,6 +61,40 @@ describe RepositoryRowsController, type: :controller do
       expect(body['permissions']).to include('can_manage' => false, 'can_connect_rows' => false,
                                              'can_export_repository_stock' => false)
     end
+
+    context "when another team's inventory is shared with the current team" do
+      let(:show_params) { { repository_id: repository_two.id, id: repository_row_two.id } }
+
+      before do
+        allow(Repository).to receive(:equipment_booking_enabled?).and_return(true)
+        allow_any_instance_of(ActionView::Helpers::AssetUrlHelper).to receive(:asset_path)
+      end
+
+      def share_repository_two(level, role)
+        create :team_shared_object, level, team: team, shared_object: repository_two
+        create_team_assignment(repository_two, role, team)
+      end
+
+      it 'does not let the item card edit bookings with read-only sharing' do
+        share_repository_two(:read, viewer_role)
+
+        get :show, format: :json, params: show_params
+
+        expect(response).to have_http_status(:success)
+        expect(response.parsed_body['permissions']).to include('can_manage' => false,
+                                                                'can_manage_equipment_bookings' => false)
+      end
+
+      it 'lets the item card edit bookings with write sharing' do
+        share_repository_two(:write, UserRole.find_predefined_normal_user_role || create(:normal_user_role))
+
+        get :show, format: :json, params: show_params
+
+        expect(response).to have_http_status(:success)
+        expect(response.parsed_body['permissions']).to include('can_manage' => true,
+                                                                'can_manage_equipment_bookings' => true)
+      end
+    end
   end
 
   describe '#index_ag' do

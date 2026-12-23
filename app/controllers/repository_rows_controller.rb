@@ -221,7 +221,7 @@ class RepositoryRowsController < ApplicationController
   def equipment_booking_events
     page = params[:page]&.to_i || 1
 
-    events = @repository_row.calendar_events
+    events = @repository_row.calendar_events.active
 
     events = case params[:direction]
              when 'past'

@@ -960,4 +960,142 @@ describe CalendarEventsController, type: :controller do
     end
   end
 
+  describe 'shared inventories' do
+    let(:owner) { create :user }
+    let(:owner_team) { create :team, created_by: owner }
+    let(:shared_repository) { create :repository, team: owner_team, created_by: owner }
+    let(:shared_row) { create :repository_row, repository: shared_repository, created_by: owner }
+    let(:start) { 2.days.from_now.change(usec: 0) }
+    let!(:owner_booking) do
+      create :calendar_event, created_by: owner, team: owner_team, subject: shared_row, name: 'Owner booking',
+                              start_datetime: start, end_datetime: start + 1.hour
+    end
+    let(:booking_params) do
+      { subject_ids: [shared_row.id], subject_type: 'RepositoryRow', name: 'Shared team booking',
+        event_type: :equipment_booking, start_datetime: (start + 30.minutes).iso8601,
+        end_datetime: (start + 90.minutes).iso8601 }
+    end
+    let(:index_params) do
+      { event_type: :equipment_booking, parent_type: 'Repository', parent_id: shared_repository.id,
+        start_date: 1.day.from_now.iso8601, end_date: 3.days.from_now.iso8601 }
+    end
+
+    # Shares the other team's inventory with the user's current team
+    def share_with_current_team(level)
+      role = if level == :write
+               UserRole.find_predefined_normal_user_role || create(:normal_user_role)
+             else
+               UserRole.find_predefined_viewer_role || create(:viewer_role)
+             end
+      create :team_shared_object, level, team: team, shared_object: shared_repository
+      create_team_assignment(shared_repository, role, team)
+    end
+
+    context 'with write sharing' do
+      before { share_with_current_team(:write) }
+
+      it "lists the owner team's bookings in the calendar" do
+        get :index, params: index_params, format: :json
+
+        expect(response).to have_http_status(:success)
+        expect(response.parsed_body['data'].pluck('id')).to include(owner_booking.id.to_s)
+      end
+
+      it 'creates a booking on the shared item' do
+        expect { post :create, params: booking_params, as: :json }.to change(CalendarEvent, :count).by(1)
+
+        expect(response).to have_http_status(:success)
+        expect(CalendarEvent.last.subjects).to contain_exactly(shared_row)
+      end
+
+      it "updates the owner team's booking" do
+        put :update, params: { id: owner_booking.id, subject_id: shared_row.id, subject_type: 'RepositoryRow',
+                               name: 'Renamed' }, as: :json
+
+        expect(response).to have_http_status(:success)
+        expect(owner_booking.reload.name).to eq 'Renamed'
+      end
+
+      it "deletes the owner team's booking" do
+        delete :destroy, params: { id: owner_booking.id }, format: :json
+
+        expect(response).to have_http_status(:success)
+        expect(CalendarEvent.exists?(owner_booking.id)).to be false
+      end
+
+      it "reports the item when the owner team already booked it at that time" do
+        post :check_create_overlaps, params: booking_params, format: :json
+
+        expect(response).to have_http_status(:success)
+        expect(response.parsed_body['data'].pluck('id')).to eq [shared_row.id]
+      end
+    end
+
+    context 'with read-only sharing' do
+      before { share_with_current_team(:read) }
+
+      it "lists the owner team's bookings in the calendar" do
+        get :index, params: index_params, format: :json
+
+        expect(response).to have_http_status(:success)
+        expect(response.parsed_body['data'].pluck('id')).to include(owner_booking.id.to_s)
+      end
+
+      it 'shows a booking' do
+        get :show, params: { id: owner_booking.id }, format: :json
+
+        expect(response).to have_http_status(:success)
+      end
+
+      it 'forbids creating a booking' do
+        expect { post :create, params: booking_params, as: :json }.not_to change(CalendarEvent, :count)
+        expect(response).to have_http_status(:forbidden)
+      end
+
+      it 'forbids updating a booking' do
+        put :update, params: { id: owner_booking.id, subject_id: shared_row.id, subject_type: 'RepositoryRow',
+                               name: 'Renamed' }, as: :json
+
+        expect(response).to have_http_status(:forbidden)
+        expect(owner_booking.reload.name).to eq 'Owner booking'
+      end
+
+      it 'forbids deleting a booking' do
+        delete :destroy, params: { id: owner_booking.id }, format: :json
+
+        expect(response).to have_http_status(:forbidden)
+        expect(CalendarEvent.exists?(owner_booking.id)).to be true
+      end
+
+      it 'forbids checking overlaps for a new booking' do
+        post :check_create_overlaps, params: booking_params, format: :json
+
+        expect(response).to have_http_status(:forbidden)
+      end
+
+      it 'forbids checking overlaps for an edited booking' do
+        post :check_update_overlaps, params: booking_params.merge(id: owner_booking.id), format: :json
+
+        expect(response).to have_http_status(:forbidden)
+      end
+    end
+
+    describe 'event search' do
+      before { share_with_current_team(:read) }
+
+      def found_names
+        get :search, format: :json
+        response.parsed_body['data'].map { |event| event['attributes']['name'] }
+      end
+
+      it 'finds bookings on the shared inventory only while it is shared' do
+        expect(found_names).to include('Owner booking')
+
+        shared_repository.team_shared_objects.destroy_all
+        shared_repository.team_assignments.where(team: team).destroy_all
+
+        expect(found_names).not_to include('Owner booking')
+      end
+    end
+  end
 end

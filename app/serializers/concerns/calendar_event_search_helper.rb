@@ -27,11 +27,19 @@ module CalendarEventSearchHelper
     end
   end
 
+  # The user's team in which the inventory can be opened, preferring the current team
+  def calendar_event_team(repository, user)
+    opens_in = ->(team) { repository.team == team || repository.shared_with?(team) }
+    return user.current_team if opens_in.call(user.current_team)
+
+    user.teams.order(:id).find(&opens_in) || repository.team
+  end
+
   def calendar_event_search_url(event, user, anchor: nil)
     repository = calendar_event_repository(event)
     return equipment_bookings_path(anchor: anchor) unless repository
 
-    team = repository.shared_with?(user.current_team) ? user.current_team : repository.team
+    team = calendar_event_team(repository, user)
     equipment_bookings_path(team: team.id,
                             repository_id: repository.id,
                             date: event.event_start.to_date.iso8601,
