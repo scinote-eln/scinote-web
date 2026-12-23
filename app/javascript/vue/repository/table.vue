@@ -118,7 +118,7 @@ import AssignToTasksModal from './modals/assign_to_tasks.vue';
 import ExportItemsModal from './modals/export_items.vue';
 import ExportConsumptionModal from './modals/export_stock_consumption_modal.vue';
 import PrintModal from './modals/print_modal.vue';
-import CreateEventModal from '../equipment_bookings/manage_modal.vue';
+import CreateEventModal from '../equipment_bookings/modals/manage_modal.vue';
 import RepositoryFilters from './filters.vue'
 import ManageColumnsModal from './modals/manage_columns.vue';
 import ConfirmationModal from '../shared/confirmation_modal.vue';
