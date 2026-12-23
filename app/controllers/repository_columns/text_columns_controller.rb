@@ -34,7 +34,9 @@ module RepositoryColumns
     private
 
     def repository_column_params
-      params.require(:repository_column).permit(:name, :enforce_unique, :unique_case_sensitive)
+      permitted = %i(name)
+      permitted += %i(enforce_unique unique_case_sensitive) if RepositoryBase.inventory_integrity_enabled?
+      params.require(:repository_column).permit(*permitted)
     end
   end
 end
