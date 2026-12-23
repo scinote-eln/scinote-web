@@ -11,9 +11,7 @@ class EquipmentBookingReminderNotification < BaseNotification
     start_date = occurrence_given ? params[:start_date] : subject.start_date
     start_datetime = occurrence_given ? params[:start_datetime] : subject.start_datetime
 
-    date_time = I18n.l(start_date || start_datetime, format: :full_date)
-
-    date_time += " #{start_datetime.strftime('%H:%M')}" if start_datetime
+    date_time = start_datetime ? I18n.l(start_datetime, format: :full) : I18n.l(start_date, format: :full_date)
 
     I18n.t(
       'notifications.content.equipment_booking_reminder.message_html',

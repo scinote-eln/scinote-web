@@ -663,6 +663,123 @@ describe CalendarEventsController, type: :controller do
     end
   end
 
+  describe 'notifications' do
+    let(:start) { Time.utc(2030, 1, 6, 10, 0) }
+    let(:person) { create :user }
+    let(:added_user) { create :user }
+    let(:removed_user) { create :user }
+    let(:notified) { [] }
+    let!(:series) do
+      create :calendar_event, created_by: user, team: team, subject: repository_row, name: 'Weekly',
+                              frequency: 'WEEKLY', start_datetime: start, end_datetime: start + 1.hour,
+                              user_ids: [person.id, removed_user.id]
+    end
+    let(:occurrence) { start + 1.week }
+    let(:update_params) do
+      { id: series.id, subject_id: repository_row.id, subject_type: 'RepositoryRow', name: 'Moved',
+        start_datetime: (occurrence + 1.hour).iso8601, end_datetime: (occurrence + 2.hours).iso8601,
+        occurrence_start_at: occurrence.iso8601, user_ids: [person.id, added_user.id] }
+    end
+
+    before do
+      allow(CreateNotificationFromActivityJob).to receive(:perform_later) { |activity| notified << activity }
+    end
+
+    def notified_types
+      notified.map(&:type_of)
+    end
+
+    it 'notifies people of a new event once, with the created activity only' do
+      post :create, params: { subject_id: repository_row.id, subject_type: 'RepositoryRow', name: 'New',
+                              start_datetime: start.iso8601, end_datetime: (start + 1.hour).iso8601,
+                              event_type: :equipment_booking, user_ids: [person.id, user.id] }, as: :json
+
+      expect(response).to have_http_status(:success)
+      expect(notified_types).to eq %w(calendar_event_created)
+      expect(notified.sole.message_items['participant_user_ids'].split(',').map(&:to_i))
+        .to contain_exactly(person.id, user.id)
+      expect(Activity.where(type_of: 'calendar_event_participant_created').count).to eq 2
+    end
+
+    it 'notifies people of a new recurring event once for the whole series' do
+      post :create, params: { subject_id: repository_row.id, subject_type: 'RepositoryRow', name: 'New',
+                              start_datetime: start.iso8601, end_datetime: (start + 1.hour).iso8601,
+                              frequency: 'DAILY', event_type: :equipment_booking, user_ids: [person.id] }, as: :json
+
+      expect(response).to have_http_status(:success)
+      expect(notified_types).to eq %w(create_recurring_booking_event)
+    end
+
+    {
+      'this' => %w(update_booking_event_occurrence add_user_to_booking_event_occurrence),
+      'following' => %w(update_following_booking_events add_user_to_following_booking_events),
+      'all' => %w(update_booking_event_series add_user_to_booking_event_series)
+    }.each do |scope, (updated, added)|
+      it "sends nothing on update with scope #{scope} when the editor chose not to send" do
+        put :update, params: update_params.merge(scope: scope, notify: false), as: :json
+
+        expect(response).to have_http_status(:success)
+        expect(notified).to be_empty
+      end
+
+      it "notifies kept people of the update and added people of the addition with scope #{scope}" do
+        put :update, params: update_params.merge(scope: scope, notify: true), as: :json
+
+        expect(response).to have_http_status(:success)
+        expect(notified_types).to eq [updated, added]
+        expect(notified.first.message_items['participant_user_ids']).to eq person.id.to_s
+        expect(notified.second.message_items['user_target']['id'].to_i).to eq added_user.id
+      end
+    end
+
+    %w(this following all).each do |scope|
+      it "sends nothing on delete with scope #{scope} when the editor chose not to send" do
+        delete :destroy, params: { id: series.id, scope: scope, occurrence_start_at: occurrence.iso8601 }, format: :json
+
+        expect(response).to have_http_status(:success)
+        expect(notified).to be_empty
+      end
+    end
+
+    {
+      'this' => 'delete_booking_event_occurrence',
+      'following' => 'delete_following_booking_events',
+      'all' => 'delete_booking_event_series'
+    }.each do |scope, deleted|
+      it "notifies the people on the event once of the deletion with scope #{scope}" do
+        delete :destroy, params: { id: series.id, scope: scope, occurrence_start_at: occurrence.iso8601, notify: true },
+                         format: :json
+
+        expect(response).to have_http_status(:success)
+        expect(notified_types).to eq [deleted]
+        expect(notified.sole.message_items['participant_user_ids'].split(',').map(&:to_i))
+          .to contain_exactly(person.id, removed_user.id)
+      end
+    end
+
+    it 'notifies the people of a deleted single event' do
+      event = calendar_events.first
+      event.update!(user_ids: [person.id])
+
+      delete :destroy, params: { id: event.id, notify: true }, format: :json
+
+      expect(response).to have_http_status(:success)
+      expect(notified_types).to eq %w(calendar_event_deleted)
+    end
+
+    it 'still notifies mentioned users when the editor chose not to send' do
+      expect(GeneralNotification).to receive(:send_notifications)
+        .with(hash_including(type: :smart_annotation_added, user_id: person.id))
+
+      put :update, params: update_params.merge(scope: 'all', notify: false,
+                                               description: "Hi [@#{person.full_name}~#{person.id.base62_encode}]"),
+                   as: :json
+
+      expect(response).to have_http_status(:success)
+      expect(notified).to be_empty
+    end
+  end
+
   describe 'overlap checks' do
     include ActiveSupport::Testing::TimeHelpers
 
