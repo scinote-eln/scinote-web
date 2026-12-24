@@ -110,7 +110,6 @@ class RepositoryTextValue < ApplicationRecord
   end
 
   def data_unique_in_column
-    return unless RepositoryBase.inventory_integrity_enabled?
     return if data.blank?
     # Missing cell, column or row is reported by the presence validations
     return if repository_cell&.repository_column.nil? || repository_cell.repository_row.nil?

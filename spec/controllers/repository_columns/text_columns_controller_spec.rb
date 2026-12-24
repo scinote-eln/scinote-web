@@ -180,5 +180,16 @@ RSpec.describe RepositoryColumns::TextColumnsController, type: :controller do
 
       expect(repository_column.reload.enforce_unique).to be true
     end
+
+    it 'ignores the setting when inventory integrity is disabled' do
+      allow(RepositoryBase).to receive(:inventory_integrity_enabled?).and_return(false)
+
+      patch :update, params: { repository_id: repository.id, id: repository_column.id,
+                               repository_column: { name: repository_column.name, enforce_unique: true } },
+                     format: :json
+
+      expect(response).to have_http_status(:success)
+      expect(repository_column.reload.enforce_unique?).to be false
+    end
   end
 end

@@ -24,6 +24,9 @@ class PdfPreviewJob < ApplicationJob
   def perform(asset_id)
     asset = Asset.find(asset_id)
 
+    # Converting PDF to PDF makes LibreOffice write over its own input file, which fails or crashes
+    return if asset.pdf?
+
     PdfPreviewService.new(asset.file.blob, asset.file_pdf_preview).generate!
   ensure
     asset.update_column(:pdf_preview_processing, false)

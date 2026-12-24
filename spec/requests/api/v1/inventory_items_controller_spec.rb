@@ -434,11 +434,11 @@ RSpec.describe 'Api::V1::InventoryItemsController', type: :request do
       expect(response).to have_http_status(201)
     end
 
-    it 'skips the mandatory check when inventory integrity is disabled' do
+    it 'keeps the mandatory check when inventory integrity is disabled' do
       allow(RepositoryBase).to receive(:inventory_integrity_enabled?).and_return(false)
 
-      expect { create_item({}) }.to change { inventory_item_count }.by(1)
-      expect(response).to have_http_status(201)
+      expect { create_item({}) }.not_to(change { inventory_item_count })
+      expect(response).to have_http_status(400)
     end
   end
 
@@ -479,14 +479,21 @@ RSpec.describe 'Api::V1::InventoryItemsController', type: :request do
         .to include(I18n.t('activerecord.errors.models.repository_text_value.attributes.data.not_unique'))
     end
 
-    it 'accepts a duplicate name and value when inventory integrity is disabled' do
-      pending 'bug: DB unique indexes (SCI-13918) enforce uniqueness even when inventory integrity is disabled'
+    it 'keeps rejecting a duplicate name when inventory integrity is disabled' do
       allow(RepositoryBase).to receive(:inventory_integrity_enabled?).and_return(false)
-      body = { data: { type: 'inventory_items', attributes: { name: 'Sample A' } },
+      body = { data: { type: 'inventory_items', attributes: { name: 'Sample A' } } }
+
+      expect { post_item(body) }.not_to(change { inventory_item_count })
+      expect(response).to have_http_status(400)
+    end
+
+    it 'keeps rejecting a duplicate Text value when inventory integrity is disabled' do
+      allow(RepositoryBase).to receive(:inventory_integrity_enabled?).and_return(false)
+      body = { data: { type: 'inventory_items', attributes: { name: 'Sample B' } },
                included: [{ type: 'inventory_cells', attributes: { column_id: unique_column.id, value: 'LOT-1' } }] }
 
-      expect { post_item(body) }.to change { inventory_item_count }.by(1)
-      expect(response).to have_http_status(201)
+      expect { post_item(body) }.not_to(change { inventory_item_count })
+      expect(response).to have_http_status(400)
     end
 
     it 'rejects a new item with a duplicate name' do

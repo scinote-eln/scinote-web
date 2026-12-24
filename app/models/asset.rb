@@ -254,6 +254,8 @@ class Asset < ApplicationRecord
   end
 
   def pdf_preview_ready?
+    # PDF files are served as they are, no conversion needed
+    return true if pdf?
     return false if pdf_preview_processing
     return true if file_pdf_preview.attached?
     return false unless previewable_document?(blob)
@@ -267,6 +269,11 @@ class Asset < ApplicationRecord
     content_type == 'application/pdf'
   end
 
+  # Attachment holding PDF version of the file, for PDF files that is the original file
+  def pdf_attachment
+    pdf? ? file : file_pdf_preview
+  end
+
   def pdf_previewable?
     pdf? || (previewable_document?(blob) && Rails.application.config.x.enable_pdf_previews)
   end
@@ -275,7 +282,7 @@ class Asset < ApplicationRecord
     # Update asset's estimated size immediately
     update_estimated_size unless text? || marvinjs?
 
-    if Rails.application.config.x.enable_pdf_previews && previewable_document?(blob)
+    if Rails.application.config.x.enable_pdf_previews && !pdf? && previewable_document?(blob)
       PdfPreviewJob.perform_later(id)
       ActiveRecord::Base.no_touching { update(pdf_preview_processing: true) }
     end

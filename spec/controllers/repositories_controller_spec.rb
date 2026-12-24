@@ -231,6 +231,18 @@ describe RepositoriesController, type: :controller do
         expect(Repository.order(created_at: :desc).first.unique_item_names_case_sensitive).to be false
       end
     end
+
+    context 'when inventory integrity is disabled' do
+      let(:params) { { repository: { name: 'My Repository', enforce_unique_item_names: '1' } } }
+
+      before { allow(RepositoryBase).to receive(:inventory_integrity_enabled?).and_return(false) }
+
+      it 'ignores the unique item names setting' do
+        action
+
+        expect(Repository.order(created_at: :desc).first.enforce_unique_item_names).to be false
+      end
+    end
   end
 
   describe 'PUT update_unique_item_names' do
@@ -279,6 +291,40 @@ describe RepositoriesController, type: :controller do
         expect(repository.uniqueness_scan_targets).to eq('name' => true)
       end
     end
+
+    context 'when inventory integrity is disabled' do
+      before { allow(RepositoryBase).to receive(:inventory_integrity_enabled?).and_return(false) }
+
+      it 'returns forbidden' do
+        action
+
+        expect(response).to have_http_status(:forbidden)
+        expect(repository.reload.enforce_unique_item_names).to be false
+      end
+    end
+  end
+
+  describe 'PUT update_table_state' do
+    let(:params) { { id: repository.id, repository: { enforce_table_state: true } } }
+    let(:action) { put :update_table_state, params: params, format: :json }
+
+    it 'enforces the column setup' do
+      action
+
+      expect(response).to have_http_status(:success)
+      expect(repository.reload.enforce_table_state).to be true
+    end
+
+    context 'when inventory integrity is disabled' do
+      before { allow(RepositoryBase).to receive(:inventory_integrity_enabled?).and_return(false) }
+
+      it 'returns forbidden' do
+        action
+
+        expect(response).to have_http_status(:forbidden)
+        expect(repository.reload.enforce_table_state).to be false
+      end
+    end
   end
 
   describe 'GET duplicates_scan_status' do
@@ -288,6 +334,16 @@ describe RepositoriesController, type: :controller do
       get :duplicates_scan_status, params: { id: repository.id }, format: :json
 
       expect(response.parsed_body).to eq('in_progress' => true, 'count' => 3)
+    end
+
+    context 'when inventory integrity is disabled' do
+      before { allow(RepositoryBase).to receive(:inventory_integrity_enabled?).and_return(false) }
+
+      it 'returns forbidden' do
+        get :duplicates_scan_status, params: { id: repository.id }, format: :json
+
+        expect(response).to have_http_status(:forbidden)
+      end
     end
   end
 

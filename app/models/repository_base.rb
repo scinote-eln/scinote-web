@@ -46,9 +46,8 @@ class RepositoryBase < ApplicationRecord
     ApplicationSettings.instance.values['repository_row_connections_enabled']
   end
 
-  # TODO:  SCI-13751 replaces the body with the inventory integrity env variable read.
   def self.inventory_integrity_enabled?
-    true
+    ApplicationSettings.instance.values['inventory_integrity_enabled']
   end
 
   def self.reminders_enabled?

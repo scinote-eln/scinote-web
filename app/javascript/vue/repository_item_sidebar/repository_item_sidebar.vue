@@ -490,6 +490,10 @@ export default {
       }
     },
     syncTableRow(updatedRow) {
+      // Task page: each assigned repository section checks itself whether the row belongs to it
+      const assignedRepositories = window.assignedItemsTable?.$refs?.assignedItems?.$refs?.assignedRepositories;
+      assignedRepositories?.forEach((assignedRepository) => assignedRepository.updateRowData(updatedRow));
+
       if (!this.isSameRepository) return;
 
       if (window.repositoryAssignTable) {
@@ -514,10 +518,7 @@ export default {
       ).then((response) => {
         const row = response.data.data;
         if (this.row) this.row.name = row.attributes.name;
-        if (this.isSameRepository) {
-          this.syncTableRow(row);
-          window.assignedItemsTable?.$refs?.assignedItems?.loadAssingedRepositories();
-        }
+        this.syncTableRow(row);
       }).catch((error) => {
         const nameError = error.response?.data?.name?.[0];
         if (nameError) {
@@ -529,14 +530,11 @@ export default {
     },
     handleCellUpdate({ field, result, activeRemindersCount }) {
       this.row[field] = result;
-      if (this.isSameRepository) {
-        const updatedRow = { id: this.repositoryRowId, [field]: result };
-        if (activeRemindersCount !== undefined) {
-          updatedRow.active_reminders_count = activeRemindersCount;
-        }
-        this.syncTableRow(updatedRow);
-        window.assignedItemsTable?.$refs?.assignedItems?.loadAssingedRepositories();
+      const updatedRow = { id: this.repositoryRowId, [field]: result };
+      if (activeRemindersCount !== undefined) {
+        updatedRow.active_reminders_count = activeRemindersCount;
       }
+      this.syncTableRow(updatedRow);
     },
     handleRowReplace(newRow) {
       Object.assign(this.row, newRow.attributes ? { ...newRow.attributes, id: newRow.id } : newRow);

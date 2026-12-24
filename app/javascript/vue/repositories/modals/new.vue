@@ -126,6 +126,7 @@ export default {
       submitting: false,
       repositoryTemplates: [],
       repositoryTemplate: null,
+      integrityEnabled: !!GLOBAL_CONSTANTS.INVENTORY_INTEGRITY_ENABLED,
       enforceUniqueItemNames: false,
       uniqueItemNamesCaseSensitive: true,
       showColumnInfo: false,
@@ -164,8 +165,8 @@ export default {
         repository: {
           name: this.name,
           repository_template_id: this.repositoryTemplate,
-          enforce_unique_item_names: this.enforceUniqueItemNames,
-          unique_item_names_case_sensitive: this.enforceUniqueItemNames && this.uniqueItemNamesCaseSensitive,
+          enforce_unique_item_names: this.integrityEnabled && this.enforceUniqueItemNames,
+          unique_item_names_case_sensitive: this.integrityEnabled && this.enforceUniqueItemNames && this.uniqueItemNamesCaseSensitive,
           default_public_user_role_id: this.defaultRole
         }
       }).then((response) => {

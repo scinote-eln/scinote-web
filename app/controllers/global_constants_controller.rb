@@ -28,6 +28,7 @@ class GlobalConstantsController < ApplicationController
       MAX_NUMBER_OF_REMINDER_WEEKS: Constants::MAX_NUMBER_OF_REMINDER_WEEKS,
       REPOSITORY_DATETIME_REMINDER_PRESET: Constants::REPOSITORY_DATETIME_REMINDER_PRESET,
       STOCK_MANAGEMENT_ENABLED: RepositoryBase.stock_management_enabled?,
+      INVENTORY_INTEGRITY_ENABLED: RepositoryBase.inventory_integrity_enabled?,
       REPOSITORY_STOCK_DEFAULT_UNITS: RepositoryStockUnitItem::DEFAULT_UNITS,
       HAS_UNSAVED_DATA_CLASS_NAME: 'has-unsaved-data',
       DEFAULT_ELEMENTS_PER_PAGE: Constants::DEFAULT_ELEMENTS_PER_PAGE,
