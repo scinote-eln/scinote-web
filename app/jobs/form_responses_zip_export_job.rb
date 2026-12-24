@@ -79,15 +79,24 @@ class FormResponsesZipExportJob < ZipExportJob
   end
 
   def breadcrumbs(form_response)
-    return '' unless (my_module = form_response&.step&.my_module)
+    parent = form_response.step || form_response.result
+    my_module = parent&.my_module
+    return '' if my_module.blank?
 
     breadcrumbs = generate_breadcrumbs(my_module, []).map { |i| "#{i[:name]}(#{i[:code]})" }
-
-    breadcrumbs += [
-      my_module.protocol.name || I18n.t('search.index.untitled_protocol'),
-      form_response.step.name || I18n.t('protocols.steps.default_name')
-    ]
+    breadcrumbs += parent_breadcrumbs(parent)
+    breadcrumbs << "#{form_response.form.name}(#{form_response.form.code})"
 
     (form_response.archived? ? I18n.t('forms.export.archived') : '') + breadcrumbs.join('/ ')
+  end
+
+  def parent_breadcrumbs(parent)
+    return [parent.name || I18n.t('my_modules.results.default_name')] if parent.is_a?(Result)
+
+    protocol = parent.protocol
+    [
+      "#{protocol.name || I18n.t('search.index.untitled_protocol')}(#{protocol.code})",
+      parent.name || I18n.t('protocols.steps.default_name')
+    ]
   end
 end

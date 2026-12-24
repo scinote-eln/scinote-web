@@ -30,6 +30,7 @@ describe FormResponsesZipExportJob, type: :job do
                        my_module_status: MyModuleStatus.first
   end
   let(:step) { create :step, protocol: my_module.protocol, user: user, name: 'Step F' }
+  let(:result) { create :result, my_module: my_module, user: user, name: 'Result F' }
   let(:repository) { create :repository, team: team, created_by: user }
   let(:repository_row) do
     create :repository_row, repository: repository, created_by: user, last_modified_by: user, name: 'Row X'
@@ -51,6 +52,23 @@ describe FormResponsesZipExportJob, type: :job do
                                                   submitted_at: Time.utc(2024, 1, 2, 3, 4, 5), **attrs
     create :step_orderable_element, step: step, orderable: response, position: step.next_element_position
     response
+  end
+
+  def build_result_response(attrs = {})
+    response = create :form_response, :submitted, form: form, created_by: user, submitted_by: other_user,
+                                                  parent: result, step_orderable_element: nil,
+                                                  submitted_at: Time.utc(2024, 1, 2, 3, 4, 5), **attrs
+    create :result_orderable_element, result: result, orderable: response, position: result.next_element_position
+    response
+  end
+
+  def task_path
+    "#{team.name}()/ Proj F(#{project.code})/ Exp F(#{experiment.code})/ Mod F(#{my_module.code})"
+  end
+
+  def step_path
+    "#{task_path}/ #{I18n.t('search.index.untitled_protocol')}(#{my_module.protocol.code})/ Step F/ " \
+      "My form(#{form.code})"
   end
 
   def exported_sheet
@@ -95,7 +113,7 @@ describe FormResponsesZipExportJob, type: :job do
       I18n.t('forms.export.columns.form_field_submitted_by', name: 'Rows F')
     ]
     data = rows[1]
-    expect(data[0]).to include('Proj F').and include('Exp F').and include('Mod F').and end_with('Step F')
+    expect(data[0]).to eq step_path
     expect(data[1]).to eq '2024-01-02 03:04:05 UTC'
     expect(data[2]).to eq 'Other Person'
     expect(data[3]).to eq 'hello text'
@@ -150,6 +168,32 @@ describe FormResponsesZipExportJob, type: :job do
     run_job
 
     expect(exported_sheet[1][0]).to be_nil
+  end
+
+  it 'exports result responses next to step responses with the result in the path' do
+    build_response.create_value!(user, text_field, 'step text')
+    build_result_response.create_value!(user, text_field, 'result text')
+    result_path = "#{task_path}/ Result F/ My form(#{form.code})"
+
+    run_job
+
+    rows = exported_sheet
+    expect(rows.length).to eq 3
+    expect(rows[1..].map { |row| [row[0], row[3]] }).to contain_exactly(
+      [step_path, 'step text'], [result_path, 'result text']
+    )
+  end
+
+  it 'uses the default result name when the result has no name' do
+    build_result_response
+    result.update_column(:name, nil)
+    expect(result.reload.name).to be_nil
+
+    run_job
+
+    expect(exported_sheet[1][0]).to eq(
+      "#{task_path}/ #{I18n.t('my_modules.results.default_name')}/ My form(#{form.code})"
+    )
   end
 
   describe 'failure' do
