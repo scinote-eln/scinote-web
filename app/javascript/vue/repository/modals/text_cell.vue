@@ -91,7 +91,7 @@ export default {
   }),
   watch: {
     errorMessage(newVal) {
-      this.rejectedValue = newVal ? this.textValue.trim().toLowerCase() : null;
+      this.rejectedValue = newVal ? this.textValue.trim() : null;
     }
   },
   computed: {
@@ -111,7 +111,7 @@ export default {
     },
     showUniqueError() {
       return !!this.errorMessage && this.rejectedValue !== null
-        && this.textValue.trim().toLowerCase() === this.rejectedValue;
+        && this.textValue.trim() === this.rejectedValue;
     },
     fieldError() {
       if (this.showError) return this.i18n.t('repositories.mandatory_column.field_error');
