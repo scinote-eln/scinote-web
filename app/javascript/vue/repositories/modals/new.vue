@@ -55,31 +55,13 @@
                 </template>
               </div>
             </div>
-            <div v-if="integrityEnabled" class="flex gap-2 items-center">
-              <div class="sci-checkbox-container">
-                <input type="checkbox"
-                       class="sci-checkbox"
-                       v-model="enforceUniqueItemNames"
-                       data-e2e="e2e-CB-newInventoryModal-enforceUniqueItemNames"/>
-                <span class="sci-checkbox-label"></span>
-              </div>
-              <span>{{ i18n.t('repositories.index.modal_create.enforce_unique_item_names') }}</span>
-            </div>
-            <div v-if="integrityEnabled && enforceUniqueItemNames" class="flex flex-col gap-2 pl-7 -mt-2">
-              <label v-for="option in caseOptions" :key="option.value"
-                     class="flex items-center gap-2 mb-0 font-normal cursor-pointer">
-                <span class="sci-radio-container">
-                  <input type="radio"
-                         class="sci-radio"
-                         name="new-inventory-unique-names-case"
-                         :value="option.value"
-                         v-model="uniqueItemNamesCaseSensitive"
-                         :data-e2e="`e2e-RB-newInventoryModal-${option.e2e}`" />
-                  <span class="sci-radio-label"></span>
-                </span>
-                {{ option.label }}
-              </label>
-            </div>
+            <UniqueEntriesPanel
+              class="!mt-0"
+              v-model:enforce="enforceUniqueItemNames"
+              v-model:caseSensitive="uniqueItemNamesCaseSensitive"
+              :title="i18n.t('repositories.unique_entries.title')"
+              e2eValue="newInventoryEnforceUniqueItemNames"
+            />
             <div>
               <div class="flex gap-2 items-center">
                 <div class="sci-checkbox-container">
@@ -119,6 +101,7 @@ import axios from '../../../packs/custom_axios.js';
 import modalMixin from '../../shared/modal_mixin';
 import defaultPublicUserRoleMixin from '../../shared/default_public_user_role_mixin';
 import SelectDropdown from '../../shared/select_dropdown.vue';
+import UniqueEntriesPanel from '../../repository/modals/manage_columns/unique_entries_panel.vue';
 
 import {
   repository_templates_path,
@@ -129,7 +112,8 @@ import {
 export default {
   name: 'NewRepositoryModal',
   components: {
-    SelectDropdown
+    SelectDropdown,
+    UniqueEntriesPanel
   },
   props: {
     createUrl: String
@@ -165,12 +149,6 @@ export default {
     },
     repositoryTemplatesAvailable() {
       return this.repositoryTemplates && this.repositoryTemplates.length !== 0;
-    },
-    caseOptions() {
-      return [
-        { value: true, label: this.i18n.t('repositories.unique_entries.case_sensitive'), e2e: 'caseSensitive' },
-        { value: false, label: this.i18n.t('repositories.unique_entries.case_insensitive'), e2e: 'caseInsensitive' }
-      ];
     },
     validName() {
       return this.name.length >= GLOBAL_CONSTANTS.NAME_MIN_LENGTH;

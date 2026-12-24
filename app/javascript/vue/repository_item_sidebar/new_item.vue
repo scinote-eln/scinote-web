@@ -87,10 +87,12 @@
             {{ i18n.t('repositories.item_card.new_item.create_another') }}
           </label>
         </div>
-        <button type="button" class="btn btn-primary" :disabled="!canCreate" data-e2e="e2e-BT-itemCard-createItem"
-          @click="createItem">
-          {{ i18n.t(`repositories.item_card.new_item.${creating ? 'creating' : 'create_item'}`) }}
-        </button>
+        <div :data-sn-tooltip="disabledReason" data-e2e="e2e-CO-itemCard-createItemWrapper">
+          <button type="button" class="btn btn-primary" :disabled="!canCreate" data-e2e="e2e-BT-itemCard-createItem"
+            @click="createItem">
+            {{ i18n.t(`repositories.item_card.new_item.${creating ? 'creating' : 'create_item'}`) }}
+          </button>
+        </div>
       </div>
     </div>
 
@@ -114,6 +116,7 @@ import axios from '../../packs/custom_axios.js';
 import ConfirmationModal from '../shared/confirmation_modal.vue';
 import ScrollSpy from './scroll_spy.vue';
 import NewItemCell from './new_item_cell.vue';
+import tooltipMixin from '../mixins/tooltipMixin.js';
 import {
   duplicate_repository_repository_row_path,
   new_repository_repository_row_path,
@@ -162,6 +165,7 @@ export default {
     ScrollSpy,
     NewItemCell
   },
+  mixins: [tooltipMixin],
   props: {
     repositoryId: { type: [Number, String], required: true },
     rowToDuplicateId: { type: [Number, String], default: null },
@@ -221,6 +225,16 @@ export default {
     },
     isDirty() {
       return this.name.trim() !== '' || Object.keys(this.filledCells).length > 0 || this.copiedColumnIds.length > 0;
+    },
+    disabledReason() {
+      if (this.canCreate || this.loading || this.creating) return null;
+
+      const scope = 'repositories.item_card.new_item.disabled_reasons';
+      if (this.name.trim() === '') return this.i18n.t(`${scope}.name_missing`);
+      if (this.nameError) return this.nameError;
+      if (Object.keys(this.cellErrors).length > 0) return this.i18n.t(`${scope}.invalid_values`);
+
+      return this.i18n.t(`${scope}.mandatory_missing`);
     },
     canCreate() {
       return !this.loading && !this.creating && this.name.trim() !== '' && !this.nameError

@@ -75,17 +75,19 @@
                     </div>
                     <div class="flex flex-col gap-4 w-[350px] h-auto">
                       <div v-for="(columnDef, index) in mandatoryColumnDefs" :key="columnDef.id" class="flex flex-col gap-4 w-[350px] h-auto relative">
-                        <div class="flex items-center justify-between">
-                          <div class="font-semibold">
-                            {{ columnDef.name }}<span class="text-sn-alert-passion" data-e2e="e2e-TX-itemCard-mandatory">*</span>
+                        <div class="flex flex-col gap-[6px]">
+                          <div class="flex items-center justify-between">
+                            <div class="font-semibold">
+                              {{ columnDef.name }}<span class="text-sn-alert-passion" data-e2e="e2e-TX-itemCard-mandatory">*</span>
+                            </div>
                           </div>
+                          <sidebar-cell-renderer
+                            :row="row"
+                            :columnDef="columnDef"
+                            :repositoryId="repository?.id"
+                            @updateCell="handleCellUpdate"
+                            @updateRow="handleRowReplace" />
                         </div>
-                        <sidebar-cell-renderer
-                          :row="row"
-                          :columnDef="columnDef"
-                          :repositoryId="repository?.id"
-                          @updateCell="handleCellUpdate"
-                          @updateRow="handleRowReplace" />
                         <div class="sci-divider" :class="{ 'hidden': index === mandatoryColumnDefs.length - 1 }"></div>
                       </div>
                     </div>
@@ -102,20 +104,22 @@
                   </div>
                   <div v-if="customColumnDefs.length > 0" class="flex flex-col gap-4 w-[350px] h-auto">
                     <div v-for="(columnDef, index) in customColumnDefs" :key="columnDef.id" class="flex flex-col gap-4 w-[350px] h-auto relative">
-                      <div class="flex items-center justify-between">
-                        <div class="font-semibold">{{ columnDef.name }}</div>
-                        <a v-if="columnDef.data_type === 'RepositoryStockValue' && permissions.can_export_repository_stock && row?.stock?.value?.stock_formatted"
-                          class="btn-text-link font-normal"
-                          @click="showExportConsumptionModal = true" data-e2e="e2e-BT-itemCard-stockExport">
-                          {{ i18n.t('repositories.item_card.stock_export') }}
-                        </a>
+                      <div class="flex flex-col gap-[6px]">
+                        <div class="flex items-center justify-between">
+                          <div class="font-semibold">{{ columnDef.name }}</div>
+                          <a v-if="columnDef.data_type === 'RepositoryStockValue' && permissions.can_export_repository_stock && row?.stock?.value?.stock_formatted"
+                            class="btn-text-link font-normal"
+                            @click="showExportConsumptionModal = true" data-e2e="e2e-BT-itemCard-stockExport">
+                            {{ i18n.t('repositories.item_card.stock_export') }}
+                          </a>
+                        </div>
+                        <sidebar-cell-renderer
+                          :row="row"
+                          :columnDef="columnDef"
+                          :repositoryId="repository?.id"
+                          @updateCell="handleCellUpdate"
+                          @updateRow="handleRowReplace" />
                       </div>
-                      <sidebar-cell-renderer
-                        :row="row"
-                        :columnDef="columnDef"
-                        :repositoryId="repository?.id"
-                        @updateCell="handleCellUpdate"
-                        @updateRow="handleRowReplace" />
                       <div class="sci-divider" :class="{ 'hidden': index === customColumnDefs.length - 1 }"></div>
                     </div>
                   </div>

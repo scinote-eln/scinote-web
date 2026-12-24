@@ -40,7 +40,7 @@ module FailedDeliveryNotifiableJob
 
   def failed_notification_message
     I18n.backend.date_format = @user.settings[:date_format]
-    timestamp = I18n.l(enqueued_at.in_time_zone(@user.time_zone), format: :full)
+    timestamp = I18n.l((enqueued_at || Time.current).in_time_zone(@user.time_zone), format: :full)
     I18n.t('activejob.failure_notifiable_job.general_notification_message', request_timestamp: timestamp)
   ensure
     I18n.backend.date_format = nil

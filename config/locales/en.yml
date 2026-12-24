@@ -2596,7 +2596,6 @@ en:
         success_flash_html: "Inventory <strong>%{name}</strong> successfully created."
         repository_template_label: "Select inventory template"
         only_system_defined_columns: 'Only system defined columns.'
-        enforce_unique_item_names: "Enforce unique item names"
       modal_confirm_sharing:
         title: "Inventory sharing changes"
         description_1: "You will no longer share this inventory with some of the workspaces. All unshared inventory items assigned to tasks will be automatically removed and this action is irreversible. Any item relationship links (if they exist) will also be deleted."
@@ -3041,6 +3040,7 @@ en:
       notice_html: "<p>Deleting this file will remove the entire column history.<br><br></p><p>This action is irreversible.<br><br></p><p>To retain version history, replace the file with a new one instead.</p>"
       delete: "Delete"
     mandatory_column:
+      label: "Mandatory column"
       mark: "Mark as mandatory"
       unmark: "Unmark as mandatory"
       missing_value: "%{column} is mandatory"
@@ -3224,6 +3224,10 @@ en:
         discard_description: "The information you entered will be lost and the item won't be created."
         discard_confirm: "Discard Item"
         discard_cancel: "Keep editing"
+        disabled_reasons:
+          name_missing: "The item name is empty."
+          invalid_values: "At least one of the columns has an invalid value."
+          mandatory_missing: "At least one of the mandatory columns is empty."
       repository_time_range_value:
         no_time_range: 'No time range'
         placeholder: 'Enter time range'

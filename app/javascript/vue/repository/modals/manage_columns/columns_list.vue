@@ -28,6 +28,7 @@
         <Draggable
           v-model="columnsList"
           :forceAutoScrollFallback="true"
+          :forceFallback="true"
           :handle="'.element-grip'"
           :disabled="!canOverrideState('columnsOrder')"
           item-key="field"
@@ -46,7 +47,7 @@
             >
               <div v-if="element.field == 'pinnedSeparator'" class="h-[1px] w-full bg-sn-sleepy-grey"></div>
               <template v-else>
-                <div v-if="canOverrideState('columnsOrder')" class="element-grip cursor-pointer" :data-e2e="'e2e-BT-manageColumnsModal-'+element.field+'-drag'">
+                <div v-if="canOverrideState('columnsOrder')" class="element-grip cursor-grab" :data-e2e="'e2e-BT-manageColumnsModal-'+element.field+'-drag'">
                   <i class="sn-icon sn-icon-drag"></i>
                 </div>
                 <div v-if="element.field === 'name' || !canOverrideState('columnsVisibility')" class="w-6 h-6"></div>
@@ -78,7 +79,6 @@
                 <div v-if="canManageColumns && canBeMandatory(element)"
                      class="cursor-pointer shrink-0"
                      :class="{
-                       'tw-hidden group-hover:block': !isMandatory(element),
                        'pointer-events-none opacity-50': togglingMandatory === element.field
                      }"
                      :title="isMandatory(element) ? i18n.t('repositories.mandatory_column.unmark') : i18n.t('repositories.mandatory_column.mark')"
@@ -86,6 +86,12 @@
                      @click="$emit('toggleMandatory', element)">
                   <i class="sn-icon"
                      :class="isMandatory(element) ? 'sn-icon-required-columns-on' : 'sn-icon-required-columns-off'"></i>
+                </div>
+                <div v-else-if="isMandatory(element)"
+                     class="shrink-0"
+                     :title="i18n.t('repositories.mandatory_column.label')"
+                     :data-e2e="'e2e-IC-manageColumnsModal-'+element.field+'-mandatory'">
+                  <i class="sn-icon sn-icon-required-columns-on"></i>
                 </div>
                 <div v-if="canOverrideState('columnsPinning')" class="ml-auto cursor-pointer" :data-e2e="'e2e-BT-manageColumnsModal-'+element.field+'-pin'">
                   <i v-if="columnPinned(element)" @click="unPinColumn(element)" class="sn-icon sn-icon-pinned"></i>
@@ -140,6 +146,9 @@ export default {
   },
   created() {
     this.syncColumns();
+  },
+  beforeUnmount() {
+    document.body.classList.remove('sn-grabbing');
   },
   watch: {
     tableState: {
@@ -218,9 +227,11 @@ export default {
     },
     startReorder() {
       this.reordering = true;
+      document.body.classList.add('sn-grabbing');
     },
     endReorder(event) {
       this.reordering = false;
+      document.body.classList.remove('sn-grabbing');
       this.$nextTick(() => {
         const { newIndex } = event;
         const columnName = this.columnsList[newIndex].field;
