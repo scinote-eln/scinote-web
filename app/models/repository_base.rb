@@ -47,7 +47,7 @@ class RepositoryBase < ApplicationRecord
   end
 
   def self.inventory_integrity_enabled?
-    ApplicationSettings.instance.values['inventory_integrity_enabled']
+    ActiveModel::Type::Boolean.new.cast(ApplicationSettings.instance.values['inventory_integrity_enabled']) == true
   end
 
   def self.reminders_enabled?

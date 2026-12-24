@@ -104,7 +104,7 @@ class RepositoryTextValue < ApplicationRecord
   end
 
   def copy_unique_settings
-    column = unique_column
+    column = RepositoryBase.inventory_integrity_enabled? ? unique_column : nil
     self.unique_column_id = column && !repository_cell.repository_row.row_archived? ? column.id : nil
     self.unique_case_sensitive = column.present? && column.unique_case_sensitive?
   end
