@@ -27,7 +27,7 @@ module GlobalSearch
 
     def team
       repository = calendar_event_repository(object)
-      team = repository&.shared_with?(current_user.current_team) ? current_user.current_team : (repository&.team || object.team)
+      team = repository ? calendar_event_team(repository, current_user) : object.team
       {
         name: team.name,
         url: dashboard_path(team: team)

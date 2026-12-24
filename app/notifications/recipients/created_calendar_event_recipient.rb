@@ -11,6 +11,13 @@ class Recipients::CreatedCalendarEventRecipient
 
     return User.none if target_user_id == activity.owner_id
 
-    User.where(id: target_user_id)
+    users = User.where(id: target_user_id)
+
+    case activity.subject
+    when RepositoryRow
+      users.where(id: activity.subject.repository.users_with_permission(RepositoryPermissions::READ).select(:id))
+    else
+      users
+    end
   end
 end

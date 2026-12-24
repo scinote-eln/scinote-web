@@ -296,6 +296,32 @@ describe SearchController, type: :controller do
         it { action; expect(data.count).to eq(0) }
       end
 
+      context "when the inventory is shared with another of the user's teams, not the current one" do
+        let(:owner_team) { create :team, created_by: create(:user) }
+        let(:shared_team) { create :team, created_by: user }
+        let(:shared_repository) { create :repository, team: owner_team, created_by: owner_team.created_by }
+        let!(:event) do
+          create :calendar_event, team: owner_team, created_by: owner_team.created_by, name: 'Calibration run',
+                                  start_datetime: Time.zone.parse('2026-03-10 09:00'),
+                                  end_datetime: Time.zone.parse('2026-03-10 10:00'),
+                                  subjects: [create(:repository_row, repository: shared_repository)]
+        end
+
+        before do
+          create :team_shared_object, :read, team: shared_team, shared_object: shared_repository
+          create_team_assignment(shared_repository, UserRole.find_predefined_viewer_role || create(:viewer_role), shared_team)
+        end
+
+        it 'links to the calendar and shows the team in which the user can open the inventory' do
+          action
+
+          expect(data.count).to eq(1)
+          expect(user.current_team).not_to eq(shared_team)
+          expect(data.first['url']).to include("team=#{shared_team.id}", "repository_id=#{shared_repository.id}")
+          expect(data.first['team']['name']).to eq(shared_team.name)
+        end
+      end
+
       context 'when equipment booking is disabled' do
         let(:enabled) { false }
 
