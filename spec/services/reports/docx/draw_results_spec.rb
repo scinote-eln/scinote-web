@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-# Covers DrawResults and the result element drawers (text, table, asset, comments)
+# Covers DrawResults and the result element drawers (text, table, form, asset, comments)
 describe Reports::Docx::DrawResults do
   include_context 'docx_report'
 
@@ -93,7 +93,9 @@ describe Reports::Docx::DrawResults do
   end
 
   context 'when no result type is enabled' do
-    let(:report_settings) { { task: { file_results: false, table_results: false, text_results: false } } }
+    let(:report_settings) do
+      { task: { file_results: false, table_results: false, text_results: false, result_forms: false } }
+    end
 
     it 'draws nothing' do
       draw
@@ -237,6 +239,128 @@ describe Reports::Docx::DrawResults do
       it 'skips tables' do
         draw
         expect(all_text).not_to include('Result grid')
+      end
+    end
+  end
+
+  describe 'result forms' do
+    let(:form) { create :form, team: team, created_by: user, last_modified_by: user, name: 'Result QC form' }
+    let(:submitter) { create :user, full_name: 'Form Submitter' }
+    let(:status) { :submitted }
+    let(:submitted_at) { Time.zone.local(2024, 6, 7, 8, 9) }
+    let(:answered_at) { Time.zone.local(2024, 6, 6, 15, 30) }
+    let(:form_header) do
+      %w(field answer submitted_at submitted_by).map { |k| I18n.t("projects.reports.elements.step_forms.#{k}") }
+    end
+    let(:submitted_line) do
+      I18n.t('projects.reports.elements.step_forms.user_time', user: 'Form Submitter',
+                                                               timestamp: I18n.l(submitted_at, format: :full))
+    end
+    let!(:answered_field) do
+      create :form_field, form: form, created_by: user, name: 'Answered F', position: 0, data: { type: 'TextField' }
+    end
+    let!(:unanswered_field) do
+      create :form_field, form: form, created_by: user, name: 'Unanswered F', position: 1, data: { type: 'TextField' }
+    end
+    let(:form_response) do
+      create :form_response, status, form: form, created_by: user, submitted_by: submitter,
+                                     submitted_at: submitted_at, parent: result, step_orderable_element: nil
+    end
+
+    before do
+      add_result_element(result, form_response, 1)
+      form_response.create_value!(submitter, answered_field, 'Result answer').update_columns(submitted_at: answered_at)
+    end
+
+    it 'draws a table with every form field, answered or not' do
+      draw
+      expect(table_rows).to eq(
+        [
+          form_header,
+          ['Answered F', 'Result answer', I18n.l(answered_at, format: :full), 'Form Submitter'],
+          ['Unanswered F', '', '', '']
+        ]
+      )
+    end
+
+    it 'draws the form name with the submitter and submission time' do
+      draw
+      expect(all_text).to include(I18n.t('projects.reports.elements.step_forms.table_name', name: 'Result QC form'))
+      expect(all_text).to include(submitted_line)
+    end
+
+    it 'draws an archived form with its archive metadata when archived results are on' do
+      archived_on = Time.zone.local(2024, 7, 8, 9)
+      form_response.update_columns(archived: true, archived_on: archived_on, archived_by_id: user.id)
+      draw
+      expect(table_rows.first).to eq(form_header)
+      expect(all_text).to include(
+        I18n.t('projects.reports.elements.archived_metadata', datetime: I18n.l(archived_on, format: :full),
+                                                              user: user.full_name)
+      )
+    end
+
+    context 'when the form is not submitted' do
+      let(:status) { :pending }
+
+      # a reset response keeps the submitter and time of the previous submission
+      it 'draws the not submitted note instead of the submission line' do
+        draw
+        expect(all_text).to include(I18n.t('projects.reports.elements.step_forms.not_submitted'))
+        expect(all_text).not_to include(submitted_line)
+      end
+    end
+
+    context 'with a text before and a table after the form' do
+      let(:table) { create :table, name: 'Grid after form', contents: { data: [%w(p q)] }.to_json }
+
+      before do
+        add_result_element(result, create(:result_text, result: result, name: 'Text before form',
+                                                        text: '<p>Lead text</p>'), 0)
+        add_result_element(result, create(:result_table, result: result, table: table), 2)
+      end
+
+      it 'draws the elements in position order' do
+        draw
+        text = all_text
+        expect(text.index('Lead text')).to be < text.index('Result QC form')
+        expect(text.index('Result QC form')).to be < text.index('Grid after form')
+        expect(table_rows(0).first).to eq(form_header)
+        expect(table_rows(1)).to eq([['', 'A', 'B'], %w(1 p q)])
+      end
+    end
+
+    context 'when result forms are off' do
+      let(:report_settings) { { task: { result_forms: false } } }
+
+      it 'skips forms' do
+        draw
+        expect(heading_texts(4)).to eq([I18n.t('Results')])
+        expect(document_node.xpath('//tbl')).to be_empty
+        expect(all_text).not_to include('Result QC form')
+      end
+    end
+
+    context 'when result forms are the only result type enabled' do
+      let(:report_settings) do
+        { task: { file_results: false, table_results: false, text_results: false, result_forms: true } }
+      end
+
+      it 'draws the results heading and the form' do
+        draw
+        expect(heading_texts(4)).to eq([I18n.t('Results')])
+        expect(table_rows.first).to eq(form_header)
+        expect(all_text).to include('Result QC form')
+      end
+    end
+
+    context 'when step forms are off' do
+      let(:report_settings) { { task: { protocol: { step_forms: false } } } }
+
+      it 'still draws result forms' do
+        draw
+        expect(table_rows.first).to eq(form_header)
+        expect(all_text).to include('Result QC form')
       end
     end
   end

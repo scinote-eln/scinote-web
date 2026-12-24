@@ -211,6 +211,14 @@
             </li>
             <li>
               <span class="sci-checkbox-container">
+                <input type="checkbox" class="sci-checkbox task-setting" value="result_forms" <%= 'checked' if report.settings.dig(:task, :result_forms) %>/>
+                <span class="sci-checkbox-label"></span>
+              </span>
+              <%= t("projects.reports.wizard.third_step.result_forms") %>
+              <div class="divider"></div>
+            </li>
+            <li>
+              <span class="sci-checkbox-container">
                 <input type="checkbox" class="sci-checkbox task-setting" value="result_comments" <%= 'checked' if report.settings.dig(:task, :result_comments) %>/>
                 <span class="sci-checkbox-label"></span>
               </span>

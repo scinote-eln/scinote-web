@@ -75,7 +75,7 @@
 
 
     <% results = (@settings.dig('task', 'archived_results') || export_all) ? my_module.results : my_module.results.active %>
-    <% if results.any? && %w(file_results table_results text_results).any? { |k| @settings.dig('task', k) } %>
+    <% if results.any? && %w(file_results table_results text_results result_forms).any? { |k| @settings.dig('task', k) } %>
       <div class="results-title-name">
         <%= t('projects.reports.elements.module.results') %>
       </div><br>
@@ -113,6 +113,8 @@
             <%= render partial: 'reports/elements/my_module_result_table_element', locals: { result: result, export_all: export_all, table: element} %>
           <% elsif element.is_a?(ResultText) && @settings.dig('task', 'text_results') %>
             <%= render partial: 'reports/elements/my_module_result_text_element', locals: { result: result, export_all: export_all, result_text: element } %>
+          <% elsif element.is_a?(FormResponse) && @settings.dig('task', 'result_forms') %>
+            <%= render partial: 'reports/elements/step_form_element', locals: { form_response: element } %>
           <% end %>
         <% end %>
 
