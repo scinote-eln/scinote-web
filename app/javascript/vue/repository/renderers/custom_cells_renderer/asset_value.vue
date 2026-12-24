@@ -1,7 +1,12 @@
 <template>
   <div>
     <div v-if="canManage" class="relative" :title="mandatoryErrorTitle">
-      <div v-if="hasFile" class="relative flex items-center gap-2 group">
+      <div v-if="uploading">
+        <div class="text-sn-grey">
+          {{ i18n.t('repositories.table.assets.uploading') }}
+        </div>
+      </div>
+      <div v-else-if="hasFile" class="relative flex items-center gap-2 group">
         <span v-if="isDraft" class="file-name grow truncate" :title="params.value.value.file_name"
               data-e2e="e2e-TX-itemCard-assetDraftName">
           {{ params.value.value.file_name }}
@@ -16,19 +21,26 @@
         >
           {{ params.value.value.file_name }}
         </a>
-        <div class="opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto flex right-0 h-10 w-6 shrink-0 items-center justify-center cursor-pointer"
-             :title="i18n.t('repositories.modal_delete_asset_value.delete')"
-             :role="params.inSidebar ? 'button' : null"
-             :tabindex="params.inSidebar ? 0 : null"
-             @click="deleteFile"
-             @keydown.enter.prevent.stop="deleteFile"
-             @keydown.space.prevent.stop="deleteFile">
-          <i class="sn-icon sn-icon-delete"></i>
-        </div>
-      </div>
-      <div v-else-if="uploading">
-        <div class="text-sn-grey">
-          {{ i18n.t('repositories.table.assets.uploading') }}
+        <div class="opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto flex right-0 h-10 shrink-0 items-center gap-2">
+          <div class="flex h-10 w-6 items-center justify-center cursor-pointer"
+               :title="i18n.t('general.replace')"
+               data-e2e="e2e-BT-itemCard-assetReplaceFile"
+               :role="params.inSidebar ? 'button' : null"
+               :tabindex="params.inSidebar ? 0 : null"
+               @click="addFile"
+               @keydown.enter.prevent.stop="addFile"
+               @keydown.space.prevent.stop="addFile">
+            <i class="sn-icon sn-icon-replace-file"></i>
+          </div>
+          <div class="flex h-10 w-6 items-center justify-center cursor-pointer"
+               :title="i18n.t('repositories.modal_delete_asset_value.delete')"
+               :role="params.inSidebar ? 'button' : null"
+               :tabindex="params.inSidebar ? 0 : null"
+               @click="deleteFile"
+               @keydown.enter.prevent.stop="deleteFile"
+               @keydown.space.prevent.stop="deleteFile">
+            <i class="sn-icon sn-icon-delete"></i>
+          </div>
         </div>
       </div>
       <div v-else>
@@ -42,8 +54,8 @@
              @keydown.space.prevent.stop="addFile">
           {{ i18n.t('repositories.table.assets.add_file') }}
         </div>
-        <input type="file" ref="fileSelector" class="hidden" @change="uploadFile" @cancel="touch" />
       </div>
+      <input type="file" ref="fileSelector" class="hidden" @change="uploadFile" @cancel="touch" />
       <MandatoryError :show="params.inSidebar && showError" />
     </div>
     <div v-else>
@@ -135,6 +147,8 @@ export default {
     },
     uploadFile(event) {
       const file = event.target.files[0];
+      // Reset so selecting the same file again still triggers change
+      event.target.value = '';
       if (!file) return;
 
       this.uploading = true;

@@ -561,6 +561,8 @@ export default {
       upload.create((error, blob) => {
         if (error) {
           HelperModule.flashAlertMsg(`Upload failed: ${error}`, 'danger');
+          // re-render the cell so it leaves the uploading state and shows the stored value again
+          this.$refs.repositoryTable.gridApi?.refreshCells({ columns: [columnDef.field], force: true });
         } else {
           this.updateCell(row, columnDef, blob.signed_id);
         }
