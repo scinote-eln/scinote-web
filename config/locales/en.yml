@@ -3228,6 +3228,7 @@ en:
           name_missing: "The item name is empty."
           invalid_values: "At least one of the columns has an invalid value."
           mandatory_missing: "At least one of the mandatory columns is empty."
+          checking: "Checking whether the values are unique..."
       repository_time_range_value:
         no_time_range: 'No time range'
         placeholder: 'Enter time range'

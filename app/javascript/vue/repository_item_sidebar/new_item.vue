@@ -11,7 +11,7 @@
             :class="nameError ? 'border-b-sn-delete-red' : 'border-b-transparent focus:border-b-sn-science-blue'"
             :placeholder="i18n.t('repositories.item_card.new_item.title_placeholder')"
             data-e2e="e2e-IF-itemCard-title"
-            @blur="nameTouched = true"/>
+            @blur="onNameBlur"/>
           <div v-if="nameError" class="absolute -bottom-4 w-full truncate text-xs font-normal text-sn-delete-red"
             data-e2e="e2e-TX-itemCard-titleError">
             {{ nameError }}
@@ -48,6 +48,8 @@
                     :initialCell="rowToDuplicate?.cells[column.id]"
                     :initialStock="rowToDuplicate?.stock?.column_id === column.id ? rowToDuplicate.stock.draft : null"
                     :showErrors="!!rowToDuplicate"
+                    :invalid="!!cellErrors[column.id]"
+                    :checkUniqueness="uniqueColumnIds.includes(column.id) ? (value) => fetchUniqueError(column.id, value) : null"
                     @change="onCellChange(column.id, $event)"/>
                   <div v-if="cellErrors[column.id]"
                        class="-mt-3 text-xs text-sn-delete-red"
@@ -121,8 +123,12 @@ import {
   duplicate_repository_repository_row_path,
   new_repository_repository_row_path,
   repository_repository_rows_path,
-  rails_direct_uploads_path
+  rails_direct_uploads_path,
+  check_uniqueness_repository_repository_rows_path
 } from '../../routes.js';
+
+const UNIQUENESS_CHECK_DELAY = 500;
+const NAME_KEY = 'name';
 
 const MANDATORY_SECTION = {
   id: 'highlight-item-mandatory',
@@ -179,11 +185,13 @@ export default {
       loading: true,
       columns: [],
       canManageStock: false,
+      uniqueItemNames: false,
       name: this.initialName,
       nameTouched: !!this.initialName,
       markAsOutput: this.initialMarkAsOutput,
-      itemNameError: null,
-      cellErrors: {},
+      uniqueResults: {},
+      pendingChecks: {},
+      serverCellErrors: {},
       cells: {},
       rowToDuplicate: null,
       createAnother: false,
@@ -203,7 +211,23 @@ export default {
       if (name.length > GLOBAL_CONSTANTS.NAME_MAX_LENGTH) {
         return this.i18n.t('inline_edit.errors.over_limit', { attribute, limit: GLOBAL_CONSTANTS.NAME_MAX_LENGTH });
       }
-      return this.itemNameError;
+      return this.uniqueError(NAME_KEY);
+    },
+    uniqueColumnIds() {
+      return this.columns
+        .filter((column) => column.data_type === 'RepositoryTextValue' && column.metadata?.enforce_unique === true)
+        .map((column) => column.id);
+    },
+    cellErrors() {
+      const errors = {};
+      this.columns.forEach((column) => {
+        const error = this.serverCellErrors[column.id] || this.cellLimitError(column) || this.uniqueError(column.id);
+        if (error) errors[column.id] = error;
+      });
+      return errors;
+    },
+    isChecking() {
+      return Object.keys(this.pendingChecks).length > 0;
     },
     sections() {
       const mandatory = this.columns.filter((column) => column.mandatory);
@@ -233,27 +257,40 @@ export default {
       if (this.name.trim() === '') return this.i18n.t(`${scope}.name_missing`);
       if (this.nameError) return this.nameError;
       if (Object.keys(this.cellErrors).length > 0) return this.i18n.t(`${scope}.invalid_values`);
+      if (this.isChecking) return this.i18n.t(`${scope}.checking`);
 
       return this.i18n.t(`${scope}.mandatory_missing`);
     },
     canCreate() {
-      return !this.loading && !this.creating && this.name.trim() !== '' && !this.nameError
+      return !this.loading && !this.creating && !this.isChecking && this.name.trim() !== '' && !this.nameError
         && Object.keys(this.cellErrors).length === 0
         && this.columns.every((column) => !column.mandatory || this.isFilled(column.id));
     }
   },
   watch: {
     name() {
-      this.itemNameError = null;
+      this.scheduleNameCheck();
     }
   },
+  beforeUnmount() {
+    this.cancelChecks();
+  },
   created() {
+    this.checkTimers = {};
+    this.checkRequestIds = {};
+    this.lastCheckRequestId = 0;
+
     const query = this.rowToDuplicateId ? { row_to_duplicate_id: this.rowToDuplicateId } : {};
     axios.get(new_repository_repository_row_path(this.repositoryId, query))
       .then(({ data }) => {
         this.columns = data.column_defs;
         this.canManageStock = data.can_manage_stock;
-        if (data.row_to_duplicate) this.prefill(data.row_to_duplicate);
+        this.uniqueItemNames = data.unique_item_names;
+        if (data.row_to_duplicate) {
+          this.prefill(data.row_to_duplicate);
+        } else if (this.name.trim()) {
+          this.scheduleNameCheck({ immediate: true });
+        }
         this.loading = false;
       })
       .catch(() => {
@@ -270,12 +307,99 @@ export default {
       this.name = rowToDuplicate.name;
       this.nameTouched = true;
       if (rowToDuplicate.stock) this.cells[rowToDuplicate.stock.column_id] = rowToDuplicate.stock.draft;
-      this.cellErrors = Object.fromEntries(
-        Object.entries(rowToDuplicate.errors.unique_cells || {}).map(([columnId, messages]) => [columnId, messages[0]])
-      );
-      this.$nextTick(() => {
-        this.itemNameError = rowToDuplicate.errors.name?.[0] || null;
+      this.setUniqueResults(rowToDuplicate.errors, { name: true, columnIds: this.uniqueColumnIds });
+    },
+    fieldValue(key) {
+      if (key === NAME_KEY) return this.name.trim();
+
+      const value = key in this.cells ? this.cells[key] : this.rowToDuplicate?.cells[key]?.value?.edit;
+      return typeof value === 'string' ? value.trim() : '';
+    },
+    uniqueError(key) {
+      const result = this.uniqueResults[key];
+
+      return result && result.value === this.fieldValue(key) ? result.message : null;
+    },
+    cellLimitError(column) {
+      if (column.data_type !== 'RepositoryTextValue') return null;
+      if (this.fieldValue(column.id).length <= GLOBAL_CONSTANTS.TEXT_MAX_LENGTH) return null;
+
+      return this.i18n.t('inline_edit.errors.over_limit', { attribute: column.name, limit: GLOBAL_CONSTANTS.TEXT_MAX_LENGTH });
+    },
+    setUniqueResults(errors, { name = false, columnIds = [] }) {
+      const results = { ...this.uniqueResults };
+      if (name) results[NAME_KEY] = { value: this.fieldValue(NAME_KEY), message: errors.name?.[0] || null };
+      columnIds.forEach((columnId) => {
+        results[columnId] = { value: this.fieldValue(columnId), message: errors.unique_cells?.[columnId]?.[0] || null };
       });
+      this.uniqueResults = results;
+    },
+    async fetchUniqueError(key, value) {
+      const params = key === NAME_KEY ? { name: value } : { repository_cells: { [key]: value } };
+      try {
+        const { data } = await axios.post(check_uniqueness_repository_repository_rows_path(this.repositoryId), params);
+        return (key === NAME_KEY ? data.name?.[0] : data.unique_cells?.[key]?.[0]) || null;
+      } catch {
+        return null;
+      }
+    },
+    scheduleNameCheck({ immediate = false } = {}) {
+      const value = this.fieldValue(NAME_KEY);
+      const checkable = this.uniqueItemNames && value !== '' && value.length <= GLOBAL_CONSTANTS.NAME_MAX_LENGTH;
+      this.scheduleCheck(NAME_KEY, checkable, immediate);
+    },
+    scheduleCellCheck(columnId) {
+      const value = this.fieldValue(columnId);
+      const checkable = this.uniqueColumnIds.includes(columnId) && value !== ''
+        && value.length <= GLOBAL_CONSTANTS.TEXT_MAX_LENGTH;
+      this.scheduleCheck(columnId, checkable, true);
+    },
+    scheduleCheck(key, checkable, immediate) {
+      clearTimeout(this.checkTimers[key]);
+      delete this.checkTimers[key];
+      delete this.checkRequestIds[key];
+
+      const value = this.fieldValue(key);
+      if (!checkable || this.uniqueResults[key]?.value === value) {
+        this.setPending(key, false);
+        return;
+      }
+
+      this.setPending(key, true);
+      if (immediate) {
+        this.runCheck(key, value);
+      } else {
+        this.checkTimers[key] = setTimeout(() => this.runCheck(key, value), UNIQUENESS_CHECK_DELAY);
+      }
+    },
+    async runCheck(key, value) {
+      delete this.checkTimers[key];
+      this.lastCheckRequestId += 1;
+      const requestId = this.lastCheckRequestId;
+      this.checkRequestIds[key] = requestId;
+
+      const message = await this.fetchUniqueError(key, value);
+      if (this.checkRequestIds[key] !== requestId) return;
+
+      delete this.checkRequestIds[key];
+      this.uniqueResults = { ...this.uniqueResults, [key]: { value, message } };
+      this.setPending(key, false);
+    },
+    setPending(key, pending) {
+      if (!!this.pendingChecks[key] === pending) return;
+
+      const { [key]: _removed, ...rest } = this.pendingChecks;
+      this.pendingChecks = pending ? { ...rest, [key]: true } : rest;
+    },
+    cancelChecks() {
+      Object.values(this.checkTimers).forEach(clearTimeout);
+      this.checkTimers = {};
+      this.checkRequestIds = {};
+      this.pendingChecks = {};
+    },
+    onNameBlur() {
+      this.nameTouched = true;
+      if (this.checkTimers[NAME_KEY]) this.scheduleNameCheck({ immediate: true });
     },
     isFilled(columnId) {
       return columnId in this.filledCells || this.copiedColumnIds.includes(String(columnId));
@@ -297,15 +421,14 @@ export default {
     async createItem() {
       this.creating = true;
       const row = await this.postItem().catch((error) => {
-        const nameError = error.response?.data?.name?.[0];
-        const uniqueCells = error.response?.data?.unique_cells;
-        if (nameError || uniqueCells) {
-          if (nameError) this.itemNameError = nameError;
-          if (uniqueCells) {
-            this.cellErrors = Object.fromEntries(
-              Object.entries(uniqueCells).map(([columnId, messages]) => [columnId, messages[0]])
-            );
-          }
+        const errors = error.response?.data || {};
+        const uniqueCells = errors.unique_cells || {};
+        const missingCells = errors.repository_cells || {};
+        if (errors.name || Object.keys(uniqueCells).length || Object.keys(missingCells).length) {
+          this.setUniqueResults(errors, { name: !!errors.name, columnIds: Object.keys(uniqueCells) });
+          this.serverCellErrors = Object.fromEntries(
+            Object.entries(missingCells).map(([columnId, messages]) => [columnId, messages[0]])
+          );
           return;
         }
 
@@ -346,14 +469,17 @@ export default {
     },
     onCellChange(columnId, value) {
       this.cells[columnId] = value;
-      if (this.cellErrors[columnId]) {
-        const { [columnId]: _removed, ...rest } = this.cellErrors;
-        this.cellErrors = rest;
+      if (this.serverCellErrors[columnId]) {
+        const { [columnId]: _removed, ...rest } = this.serverCellErrors;
+        this.serverCellErrors = rest;
       }
+      this.scheduleCellCheck(columnId);
     },
     reset() {
+      this.cancelChecks();
+      this.uniqueResults = {};
+      this.serverCellErrors = {};
       this.rowToDuplicate = null;
-      this.cellErrors = {};
       this.name = '';
       this.nameTouched = false;
       this.markAsOutput = false;

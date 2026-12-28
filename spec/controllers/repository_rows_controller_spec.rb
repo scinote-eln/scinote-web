@@ -209,6 +209,20 @@ describe RepositoryRowsController, type: :controller do
       expect(response.parsed_body['can_manage_stock']).to be(false)
     end
 
+    it 'tells that item names need not be unique' do
+      action
+
+      expect(response.parsed_body['unique_item_names']).to be(false)
+    end
+
+    it 'tells that item names must be unique' do
+      repository.update!(enforce_unique_item_names: true)
+
+      action
+
+      expect(response.parsed_body['unique_item_names']).to be(true)
+    end
+
     it 'renders 403 when the user cannot create items' do
       repository.user_assignments.update(user_role: viewer_role)
 
@@ -846,6 +860,78 @@ describe RepositoryRowsController, type: :controller do
     end
   end
 
+  describe 'POST check_uniqueness' do
+    let!(:text_column) do
+      create :repository_column, :text_type, repository: repository, created_by: user,
+                                             enforce_unique: true, unique_case_sensitive: false
+    end
+    let!(:plain_text_column) { create :repository_column, :text_type, repository: repository, created_by: user }
+    let(:body) { response.parsed_body }
+
+    def check(params)
+      post :check_uniqueness, params: { repository_id: repository.id, **params }, format: :json
+    end
+
+    before do
+      repository.update!(enforce_unique_item_names: true)
+      repository_row.update!(name: 'Existing item')
+      RepositoryCell.create_with_value!(repository_row, text_column, 'Lot 42', user)
+      RepositoryCell.create_with_value!(repository_row, plain_text_column, 'Lot 42', user)
+    end
+
+    it 'reports a taken name, ignoring case and surrounding whitespace' do
+      check(name: ' existing ITEM ')
+
+      expect(response).to have_http_status(:success)
+      expect(body['name']).to eq(['An item with this name already exists'])
+    end
+
+    it 'accepts a free name' do
+      check(name: 'Brand new item')
+
+      expect(body).to eq({})
+    end
+
+    it 'accepts a name taken only by an archived item' do
+      repository_row.update!(archived: true, archived_by: user, archived_on: Time.zone.now)
+      check(name: 'Existing item')
+
+      expect(body).to eq({})
+    end
+
+    it 'accepts any name when the inventory does not require unique names' do
+      repository.update!(enforce_unique_item_names: false)
+      check(name: 'Existing item')
+
+      expect(body).to eq({})
+    end
+
+    it 'reports a taken value only in unique Text columns' do
+      check(repository_cells: { text_column.id => 'lot 42 ', plain_text_column.id => 'Lot 42' })
+
+      expect(body['unique_cells']).to eq(text_column.id.to_s => ['An item with this value already exists'])
+    end
+
+    it 'accepts an empty value in a unique Text column' do
+      check(repository_cells: { text_column.id => '  ' })
+
+      expect(body).to eq({})
+    end
+
+    it 'is denied without permission to create items' do
+      repository.user_assignments.update(user_role: viewer_role)
+      check(name: 'Existing item')
+
+      expect(response).to have_http_status(:forbidden)
+    end
+
+    it 'does not check another team\'s inventory' do
+      post :check_uniqueness, params: { repository_id: repository_two.id, name: repository_row_two.name }, format: :json
+
+      expect(response).to have_http_status(:not_found)
+    end
+  end
+
   describe 'extra coverage' do
     let(:my_project) { create :project, team: team, created_by: user }
     let(:my_experiment) { create :experiment, project: my_project, created_by: user, last_modified_by: user }
@@ -914,7 +1000,7 @@ describe RepositoryRowsController, type: :controller do
         make_guest
         repository.user_assignments.destroy_all
         get :show, format: :json, params: { repository_id: repository.id, id: repository_row.id }
-        expect(response).to have_http_status(:forbidden).or have_http_status(:not_found)
+        expect(response).to have_http_status(:not_found)
       end
     end
 
