@@ -250,6 +250,24 @@ describe Users::RegistrationsController, type: :controller do
       expect(user.reload.avatar).to be_attached
     end
 
+    it 'does not change the email when it is sent along with an avatar' do
+      expect do
+        put :update, params: { user: { change_avatar: true, avatar: png_data_uri, email: 'changed@example.com' } },
+                     format: :json
+      end.not_to(change { user.reload.slice(:email, :unconfirmed_email) })
+      expect(response).to have_http_status(:ok)
+      expect(user.avatar).to be_attached
+    end
+
+    it 'does not attach an avatar sent without change_avatar' do
+      put :update, params: { user: { full_name: 'New Name',
+                                     avatar: fixture_file_upload(Rails.root.join('spec/fixtures/files/apple.jpg'), 'image/jpeg') } },
+                   format: :json
+      expect(response).to have_http_status(:ok)
+      expect(user.reload.full_name).to eq 'New Name'
+      expect(user.avatar).not_to be_attached
+    end
+
     it 'rejects a missing avatar' do
       put :update, params: { user: { change_avatar: true } }, format: :json
       expect(response).to have_http_status(:bad_request)
