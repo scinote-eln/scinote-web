@@ -8,6 +8,7 @@ ENV['RAILS_ENV'] = 'test'
 
 ENV['CORE_API_V1_ENABLED'] = 'true'
 ENV['CORE_API_V2_ENABLED'] = 'true'
+ENV['CORE_API_ENTITIES_ENABLED'] = 'true'
 ENV['EXPORT_ALL_LIMIT_24_HOURS'] = '3'
 
 require File.expand_path('../../config/environment', __FILE__)

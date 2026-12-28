@@ -14,6 +14,10 @@ module Api
 
       include TimestampableModel
 
+      link(:self, if: -> { instance_options[:entity_links] }) do
+        api_v1_team_project_url(object.team_id, object.id)
+      end
+
       def visibility
         object.team_assignments.any? ? 'visible' : 'hidden'
       end

@@ -8,7 +8,7 @@ module Api
       has_many :repository_cells, key: :inventory_cells,
                                   serializer: InventoryCellSerializer,
                                   class_name: 'RepositoryCell',
-                                  unless: -> { object.repository_cells.blank? }
+                                  unless: -> { instance_options[:without_cells] || object.repository_cells.blank? }
       belongs_to :repository, key: :inventory,
                               serializer: InventorySerializer,
                               class_name: 'Repository',
@@ -19,6 +19,10 @@ module Api
                                        serializer: Api::V1::ConnectedInventoryItemSerializer
 
       include TimestampableModel
+
+      link(:self, if: -> { instance_options[:entity_links] }) do
+        api_v1_team_inventory_item_url(object.repository.team_id, object.repository_id, object.id)
+      end
     end
   end
 end

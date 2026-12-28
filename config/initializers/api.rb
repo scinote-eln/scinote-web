@@ -13,5 +13,8 @@ Rails.application.configure do
 
   config.x.core_api_v2_enabled = ENV['CORE_API_V2_ENABLED'] || false
 
+  # Flat /api/v1/entities endpoints, also require API v1 to be enabled
+  config.x.core_api_entities_enabled = ENV['CORE_API_ENTITIES_ENABLED'] == 'true'
+
   config.x.core_api_key_enabled = ENV['CORE_API_KEY_ENABLED'] == 'true'
 end
