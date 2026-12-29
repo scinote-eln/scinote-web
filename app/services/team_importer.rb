@@ -655,6 +655,7 @@ class TeamImporter
       my_module = MyModule.new(my_module_json['my_module'].except('my_module_status_name'))
       orig_my_module_id = my_module.id
       my_module.id = nil
+      my_module.changing_from_my_module_status = nil
       my_module.my_module_group_id =
         @my_module_group_mappings[my_module.my_module_group_id]
       my_module.created_by_id =
@@ -822,6 +823,7 @@ class TeamImporter
           orderable.step_id = step.id
           orderable.archived_by_id = find_user(element_json['archived_by_id'])
           orderable.restored_by_id = find_user(element_json['restored_by_id'])
+          orderable.last_modified_by_id = find_user(element_json['last_modified_by_id'])
           orderable.id = nil
           orderable.save!
           @step_text_mappings[orig_step_text_id] = orderable.id
@@ -899,6 +901,7 @@ class TeamImporter
           orderable.result_id = result.id
           orderable.archived_by_id = find_user(element_json['archived_by_id'])
           orderable.restored_by_id = find_user(element_json['restored_by_id'])
+          orderable.last_modified_by_id = find_user(element_json['last_modified_by_id'])
           orderable.id = nil
           orderable.save!
           @result_text_mappings[orig_result_text_id] = orderable.id
@@ -914,9 +917,8 @@ class TeamImporter
           table.restored_by_id = find_user(element_json['restored_by_id'])
           table.contents = Base64.decode64(table.contents)
           table.data_vector = Base64.decode64(table.data_vector)
-          table.save!
-          @table_mappings[orig_table_id] = table.id
           orderable = ResultTable.create!(result: result, table: table)
+          @table_mappings[orig_table_id] = table.id
         end
 
         ResultOrderableElement.create!(
