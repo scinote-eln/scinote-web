@@ -159,6 +159,16 @@ RSpec.describe MyModuleReports::GenerateReportService do
                                                "<div><p>Mix <b>well</b></p></div><div>{{#{step_tag}}}</div>")
       end
 
+      it 'renders file annotations without a type prefix and keeps it for other annotations' do
+        asset = create(:step_asset, step: step_one).asset
+        step_text.update!(text: "<p>[#old name~file~#{asset.id.base62_encode}~12] " \
+                                "[#old name~tsk~#{my_module.id.base62_encode}]</p>")
+        generate
+
+        expect(texts_for(tag('step_text', step_text.id)))
+          .to include("<p>#{asset.file_name}_#{asset.code}_p12 [Tsk]Docx task</p>")
+      end
+
       it 'skips archived elements' do
         step_text.update_columns(archived: true)
         generate

@@ -67,6 +67,38 @@ describe SmartAnnotations::TextPreview do
       snippet = subject.text('old_file.pdf', 'file', nil)
       expect(snippet).to eq('old_file.pdf (deleted)')
     end
+
+    context 'when type prefixes are requested' do
+      def prefixed_text(name, object, page: nil)
+        subject.text(name, 'file', object, add_prefix_type: true, page: page)
+      end
+
+      it 'returns the file name and code without a prefix' do
+        expect(prefixed_text(nil, asset)).to eq("#{asset.file_name}_#{asset.code}")
+      end
+
+      it 'returns the file title and code without a prefix' do
+        asset.update!(file_title: 'My file title')
+        expect(prefixed_text(nil, asset)).to eq("My file title_#{asset.code}")
+      end
+
+      it 'keeps the page number without a prefix' do
+        expect(prefixed_text(nil, asset, page: '12')).to eq("#{asset.file_name}_#{asset.code}_p12")
+      end
+
+      it 'keeps the archived label without a prefix' do
+        asset.archive!(user)
+        expect(prefixed_text(nil, asset)).to eq("#{asset.file_name}_#{asset.code} (archived)")
+      end
+
+      it 'keeps the deleted label without a prefix' do
+        expect(prefixed_text('old_file.pdf', nil)).to eq('old_file.pdf (deleted)')
+      end
+
+      it 'still prefixes other annotation types' do
+        expect(subject.text(nil, 'tsk', task, add_prefix_type: true)).to eq('[Tsk]task')
+      end
+    end
   end
 
   context 'Repository item annotations with type rep_item' do

@@ -5,7 +5,7 @@ module SmartAnnotations
     class << self
       def text(name, type, object, add_prefix_type: false, page: nil)
         text = type == 'file' ? generate_file_snippet(name, object, page) : send("generate_#{type}_snippet", name, object)
-        return text unless add_prefix_type
+        return text if !add_prefix_type || type == 'file'
 
         prefix_text = case type
                       when 'rep_item'
