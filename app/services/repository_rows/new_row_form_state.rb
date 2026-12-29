@@ -18,12 +18,16 @@ module RepositoryRows
     end
 
     def as_json(*)
-      json = { column_defs: column_defs, can_manage_stock: @can_manage_stock }
+      json = { column_defs: column_defs, can_manage_stock: @can_manage_stock, unique_item_names: unique_item_names? }
       json[:row_to_duplicate] = duplicated_row if @row_to_duplicate
       json
     end
 
     private
+
+    def unique_item_names?
+      @repository.is_a?(Repository) && @repository.enforce_unique_item_names?
+    end
 
     def column_defs
       columns = repository_columns_ordered_by_state(@repository)

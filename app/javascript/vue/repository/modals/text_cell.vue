@@ -68,9 +68,12 @@
 </template>
 
 <script>
+/* global GLOBAL_CONSTANTS */
 
 import modalMixin from '../../shared/modal_mixin';
 import TextWithLinks from '../../shared/text_with_links.vue';
+
+const UNIQUENESS_CHECK_DELAY = 500;
 
 export default {
   name: 'TextCellModal',
@@ -80,18 +83,23 @@ export default {
   props: {
     colDef: Object,
     row: Object,
-    errorMessage: { type: String, default: null }
+    errorMessage: { type: String, default: null },
+    uniquenessCheck: { type: Function, default: null }
   },
   data: () => ({
     textValue: '',
     touched: false,
     rejectedValue: null,
     originalValue: '',
-    editMode: false
+    editMode: false,
+    liveUniqueResult: null
   }),
   watch: {
     errorMessage(newVal) {
       this.rejectedValue = newVal ? this.textValue.trim().toLowerCase() : null;
+    },
+    textValue() {
+      this.scheduleUniquenessCheck();
     }
   },
   computed: {
@@ -113,9 +121,15 @@ export default {
       return !!this.errorMessage && this.rejectedValue !== null
         && this.textValue.trim().toLowerCase() === this.rejectedValue;
     },
+    liveUniqueError() {
+      const result = this.liveUniqueResult;
+
+      return result && result.value === this.textValue.trim() ? result.message : null;
+    },
     fieldError() {
       if (this.showError) return this.i18n.t('repositories.mandatory_column.field_error');
       if (this.showUniqueError) return this.errorMessage;
+      if (this.liveUniqueError) return this.liveUniqueError;
 
       return null;
     }
@@ -128,6 +142,10 @@ export default {
   mounted() {
     this.$nextTick(this.initContent);
   },
+  beforeUnmount() {
+    clearTimeout(this.uniquenessTimer);
+    this.uniquenessRequest = null;
+  },
   mixins: [modalMixin],
   methods: {
     initContent() {
@@ -135,6 +153,23 @@ export default {
         SmartAnnotation.init($(this.$refs.input), false);
         this.$refs.input.focus();
       }
+    },
+    scheduleUniquenessCheck() {
+      clearTimeout(this.uniquenessTimer);
+      this.uniquenessRequest = null;
+
+      const value = this.textValue.trim();
+      if (!this.uniquenessCheck || !this.editMode || value === '' || value.length > GLOBAL_CONSTANTS.TEXT_MAX_LENGTH) return;
+      if (this.liveUniqueResult?.value === value) return;
+
+      this.uniquenessTimer = setTimeout(async () => {
+        const request = this.uniquenessCheck(value);
+        this.uniquenessRequest = request;
+        const message = await request;
+        if (this.uniquenessRequest !== request) return;
+
+        this.liveUniqueResult = { value, message };
+      }, UNIQUENESS_CHECK_DELAY);
     },
     startEdit() {
       this.editMode = true;

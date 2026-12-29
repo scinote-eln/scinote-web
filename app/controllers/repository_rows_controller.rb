@@ -19,7 +19,7 @@ class RepositoryRowsController < ApplicationController
   before_action :check_read_permissions, except: %i(create duplicate update delete_records
                                                     copy_records archive_records restore_records)
   before_action :check_snapshotting_status, only: %i(create duplicate update delete_records copy_records)
-  before_action :check_create_permissions, only: %i(new create duplicate)
+  before_action :check_create_permissions, only: %i(new create duplicate check_uniqueness)
   before_action :check_delete_permissions, only: :delete_records
   before_action :check_manage_permissions, only: %i(update archive_records restore_records copy_records)
 
@@ -116,6 +116,29 @@ class RepositoryRowsController < ApplicationController
                                                      user: current_user,
                                                      can_manage_stock: can_manage_repository_stock?(@repository),
                                                      row_to_duplicate: row_to_duplicate)
+  end
+
+  def check_uniqueness
+    check_params = params.permit(:name, repository_cells: {}).to_h
+    errors = {}
+    return render json: errors unless @repository.is_a?(Repository)
+
+    scan = RepositoryRows::UniquenessConflictsScanService.new(@repository)
+    if check_params[:name] && @repository.enforce_unique_item_names? && scan.name_taken?(check_params[:name])
+      errors[:name] = [I18n.t('activerecord.errors.models.repository_row.attributes.name.not_unique')]
+    end
+
+    cells = (check_params[:repository_cells] || {}).stringify_keys
+    taken_column_ids = @repository.repository_columns
+                                  .where(id: cells.keys, data_type: :RepositoryTextValue)
+                                  .select { |column| column.enforce_unique? && scan.text_value_taken?(column, cells[column.id.to_s]) }
+                                  .map(&:id)
+    if taken_column_ids.any?
+      message = I18n.t('activerecord.errors.models.repository_text_value.attributes.data.not_unique')
+      errors[:unique_cells] = taken_column_ids.index_with { [message] }
+    end
+
+    render json: errors
   end
 
   def assigned_counters

@@ -6,6 +6,7 @@
         v-if="textModalOpen"
         :row="params.data"
         :colDef="params.colDef"
+        :uniquenessCheck="checkUniqueness"
         @updateCell="saveText"
         @close="textModalOpen = false"/>
       <StockValueModal
@@ -36,7 +37,9 @@ export default {
     canManageStock: { type: Boolean, default: false },
     initialCell: { type: Object, default: null },
     initialStock: { type: Object, default: null },
-    showErrors: { type: Boolean, default: false }
+    showErrors: { type: Boolean, default: false },
+    invalid: { type: Boolean, default: false },
+    checkUniqueness: { type: Function, default: null }
   },
   emits: ['change'],
   data() {
@@ -120,6 +123,7 @@ export default {
         metadata: this.column.metadata,
         inSidebar: true,
         markTouched: this.showErrors,
+        invalid: this.invalid,
         dtComponent: { $emit: this.handleRendererEvent }
       };
     }

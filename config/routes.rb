@@ -975,6 +975,7 @@ Rails.application.routes.draw do
 
         collection do
           post :actions_toolbar
+          post :check_uniqueness
         end
 
         resources :repository_row_connections, only: %i(create destroy) do
