@@ -1,6 +1,9 @@
 class Users::RegistrationsController < Devise::RegistrationsController
   include ::ApplicationHelper
 
+  # Only these attributes may be changed without confirming the current password.
+  PASSWORDLESS_ATTRIBUTES = %i(full_name initials external_id job_title).freeze
+
   prepend_before_action :check_captcha, only: [:create]
   before_action :registration_enabled?,
                 only: %i(new create new_with_provider create_with_provider)
@@ -65,8 +68,7 @@ class Users::RegistrationsController < Devise::RegistrationsController
           temp_file.close
           temp_file.unlink
         end
-        params.delete(:avatar)
-        resource.update_without_password(params)
+        resource.update_without_password(params.slice(*PASSWORDLESS_ATTRIBUTES))
       end
     elsif params.include?(:email) || params.include?(:password)
       # For changing email or password, validate current_password
@@ -74,7 +76,7 @@ class Users::RegistrationsController < Devise::RegistrationsController
     else
       # For changing some attributes, no current_password validation
       # is required
-      resource.update_without_password(params)
+      resource.update_without_password(params.slice(*PASSWORDLESS_ATTRIBUTES))
     end
   end
 
