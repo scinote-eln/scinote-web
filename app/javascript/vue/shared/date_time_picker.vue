@@ -14,6 +14,7 @@
       @update:model-value="changeHandler"
       v-model="value"
       :teleport="teleport"
+      :floating="floatingConfig"
       :arrow-navigation="true"
       :no-today="true"
       :formats="{ input: format }"
@@ -73,6 +74,7 @@
 
 <script>
 import { VueDatePicker } from '@vuepic/vue-datepicker';
+import { limitShift } from '@floating-ui/vue';
 
 export default {
   name: 'DateTimePicker',
@@ -113,6 +115,13 @@ export default {
     }
   },
   computed: {
+    floatingConfig() {
+      return {
+        shift: {
+          limiter: limitShift({ offset: ({ rects }) => Math.min(rects.reference.width, rects.floating.width) })
+        }
+      };
+    },
     // moved from data() because it cant't clone maker for today's date
     markers() {
       return [

@@ -1,7 +1,9 @@
 <template>
   <div :title="mandatoryErrorTitle">
     <div class="group relative flex items-center group-hover:marker text-xs h-full w-full leading-[unset]">
-      <div ref="descripitonBox" class="flex gap-1 w-full items-center text-sm leading-[unset] [&_.sa-type]:leading-[0]">
+      <div ref="descripitonBox"
+           class="flex gap-1 w-full items-center text-sm leading-[unset] [&_.sa-type]:leading-[0]"
+           :class="invalidValueClass">
         <template v-if="hasValue">
           <span v-if="sanitizedTextValue"
                 class="cursor-pointer line-clamp-1 leading-[unset] truncate grow"
@@ -78,8 +80,13 @@ export default {
     isEmpty() {
       return this.textValue.trim() === '';
     },
+    invalidValueClass() {
+      if (!this.params.inSidebar || !this.params.invalid || !this.hasValue) return null;
+
+      return 'border border-solid border-sn-delete-red rounded px-3 py-2';
+    },
     addTextClass() {
-      if (!this.showError) return null;
+      if (!this.showError && !(this.params.inSidebar && this.params.invalid)) return null;
 
       return [
         'border border-solid !border-sn-delete-red rounded',
