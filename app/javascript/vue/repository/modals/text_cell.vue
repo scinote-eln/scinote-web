@@ -189,7 +189,7 @@ export default {
       this.textValue = this.$refs.input.value;
       this.touched = true;
       if (this.showError && this.row.id) return;
-      if (this.showUniqueError) return;
+      if (this.showUniqueError || this.liveUniqueError) return;
 
       this.$emit(
         'updateCell',

@@ -15,7 +15,7 @@
         :range="isRange"
         valueType="stringWithoutTimezone"
         :clearable="true"/>
-      <MandatoryError :show="params.inSidebar && showError" />
+      <MandatoryError :show="showError" :inline="!!params.inSidebar" />
     </div>
     <div v-else-if="params.value">
       <div v-if="isRange" class="flex items-center gap-1">

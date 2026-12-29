@@ -5,8 +5,8 @@ export default {
          :data-e2e="'e2e-CO-tableHeader-' + params.column.colId "
          @click="onSortRequested((activeSort == 'asc' ? 'desc' : 'asc'), $event)">
       <div class="flex items-center min-w-0">
-        <div v-if="params.html" class="customHeaderLabel truncate" v-html="params.html"></div>
-        <div v-else class="customHeaderLabel truncate">{{ params.displayName }}</div>
+        <div v-if="params.html" class="customHeaderLabel truncate" :title="params.displayName" v-html="params.html"></div>
+        <div v-else class="customHeaderLabel truncate" :title="params.displayName">{{ params.displayName }}</div>
         <span v-if="mandatory" class="shrink-0 text-sn-alert-passion" data-e2e="e2e-TX-tableHeader-mandatory">*</span>
       </div>
       <div v-if="activeSort == 'asc'" class="customSortDownLabel text-sn-black" data-e2e="e2e-BT-tableHeader-sortedAsc">

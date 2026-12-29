@@ -56,7 +56,7 @@
         </div>
       </div>
       <input type="file" ref="fileSelector" class="hidden" @change="uploadFile" @cancel="touch" />
-      <MandatoryError :show="params.inSidebar && showError" />
+      <MandatoryError :show="showError" :inline="!!params.inSidebar" />
     </div>
     <div v-else>
       <div v-if="params.value">
