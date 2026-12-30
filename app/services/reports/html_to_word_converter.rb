@@ -296,7 +296,7 @@ module Reports
 
           # Combine text elements to single paragraph
           formated_cell = combine_docx_elements(formated_cell)
-          formated_cell.each { |element| element[:style] = style } if style.present?
+          formated_cell.each { |element| element[:style] = (element[:style] || {}).merge(style) } if style.present?
           formated_cell
         end.reject(&:blank?)
         { type: 'tr', data: cells }

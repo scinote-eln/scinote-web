@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'rails_helper'
+require 'zip'
 
 describe Reports::HtmlToWordConverter do
   let(:user) { create :user }
@@ -365,6 +366,43 @@ describe Reports::HtmlToWordConverter do
         item = convert("<ul><li>#{image_html}</li></ul>").first[1][:data].first.first
         expect(item).to include(type: 'image', bookmark_id: a_string_matching(/\A\h{32}\z/))
       end
+
+      it 'keeps the image size when the table cell has its own style' do
+        html = "<table><tbody><tr><td style=\"background-color: #ff0000; vertical-align: top\">#{image_html}</td></tr></tbody></table>"
+        image = convert(html).first[1][:data].first[:data].first.first
+        expect(image[:type]).to eq 'image'
+        expect(image[:style]).to include(width: 100, height: 50, max_width: a_kind_of(Integer),
+                                         background: 'ff0000', vertical_align: :top)
+      end
+    end
+  end
+
+  describe 'drawing into a real document' do
+    let(:docx_file) { Tempfile.new(['converter_spec', '.docx']) }
+    let(:document) { Caracal::Document.new(docx_file.path) }
+    let(:asset) { create :tiny_mce_asset }
+    let(:processed) { double('processed', url: 'http://files.test/img.jpg?a=1') }
+
+    before do
+      asset.image.attach(io: Rails.root.join('spec/fixtures/files/test.jpg').open, filename: 'test.jpg')
+      allow(Reports::Utils).to receive(:image_prepare).and_return(double('representation', processed: processed))
+      allow(FastImage).to receive(:size).and_return([400, 200])
+    end
+
+    after do
+      docx_file.close
+      docx_file.unlink
+    end
+
+    it 'draws an image inside a styled table cell' do
+      image_html = "<img data-mce-token=\"#{Base62.encode(asset.id)}\">"
+      html = "<table><tbody><tr><td style=\"background-color: #ff0000\">#{image_html}</td></tr></tbody></table>"
+      described_class.new(document).html_to_word_converter(html)
+      document.save
+      xml = Zip::File.open(docx_file.path) { |zip| zip.read('word/document.xml') }
+      cell = Nokogiri::XML(xml).remove_namespaces!.xpath('//tc')
+      expect(cell.xpath('.//drawing').size).to eq 1
+      expect(cell.xpath('.//shd/@fill').map(&:value)).to include 'ff0000'
     end
   end
 
