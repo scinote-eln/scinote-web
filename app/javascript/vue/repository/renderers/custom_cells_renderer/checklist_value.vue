@@ -15,7 +15,7 @@
         @change="changeValue"
         @close="touch"
       />
-      <MandatoryError :show="params.inSidebar && showError" />
+      <MandatoryError :show="showError" :inline="!!params.inSidebar" />
     </div>
     <div v-else>
       <template v-if="selectedOptions.length == 0">

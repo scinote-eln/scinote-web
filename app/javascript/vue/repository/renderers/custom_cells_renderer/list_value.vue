@@ -13,7 +13,7 @@
         @change="changeValue"
         @close="touch"
       />
-      <MandatoryError :show="params.inSidebar && showError" />
+      <MandatoryError :show="showError" :inline="!!params.inSidebar" />
     </div>
     <div v-else>
       {{ selectedOption ? selectedOption[1] : '' }}

@@ -46,7 +46,8 @@ export default {
         suppressColumnsToolPanel: true,
         cellRenderer: 'nameRenderer',
         cellRendererParams: {
-          legacyId: -4
+          legacyId: -4,
+          enforceUniqueNames: () => !!this.repositoryVersion?.attributes?.enforce_unique_item_names
         }
       });
       columns.push({

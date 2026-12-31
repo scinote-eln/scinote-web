@@ -14,7 +14,7 @@
       class="sci-table-input-v2 placeholder:text-sn-grey"
       :class="inputClass"
     />
-    <MandatoryError :show="params.inSidebar && showError" />
+    <MandatoryError :show="showError" :inline="!!params.inSidebar" />
   </div>
   <div v-else>
     {{ this.newValue }}

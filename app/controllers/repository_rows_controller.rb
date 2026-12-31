@@ -19,7 +19,8 @@ class RepositoryRowsController < ApplicationController
   before_action :check_read_permissions, except: %i(create duplicate update delete_records
                                                     copy_records archive_records restore_records)
   before_action :check_snapshotting_status, only: %i(create duplicate update delete_records copy_records)
-  before_action :check_create_permissions, only: %i(new create duplicate check_uniqueness)
+  before_action :check_create_permissions, only: %i(new create duplicate)
+  before_action :check_uniqueness_permissions, only: :check_uniqueness
   before_action :check_delete_permissions, only: :delete_records
   before_action :check_manage_permissions, only: %i(update archive_records restore_records copy_records)
 
@@ -119,19 +120,29 @@ class RepositoryRowsController < ApplicationController
   end
 
   def check_uniqueness
-    check_params = params.permit(:name, repository_cells: {}).to_h
+    check_params = params.permit(:name, :repository_row_id, repository_cells: {}).to_h
     errors = {}
     return render json: errors unless @repository.is_a?(Repository)
 
+    if check_params[:repository_row_id]
+      edited_row = @repository.repository_rows.find_by(id: check_params[:repository_row_id])
+      return render_404 unless edited_row
+    end
     scan = RepositoryRows::UniquenessConflictsScanService.new(@repository)
-    if check_params[:name] && @repository.enforce_unique_item_names? && scan.name_taken?(check_params[:name])
+    if check_params[:name] && @repository.enforce_unique_item_names? &&
+       scan.name_taken?(check_params[:name], except_row_id: edited_row&.id)
       errors[:name] = [I18n.t('activerecord.errors.models.repository_row.attributes.name.not_unique')]
     end
 
     cells = (check_params[:repository_cells] || {}).stringify_keys
+    edited_value_ids = edited_row ? edited_row.repository_cells.pluck(:repository_column_id, :value_id).to_h : {}
     taken_column_ids = @repository.repository_columns
                                   .where(id: cells.keys, data_type: :RepositoryTextValue)
-                                  .select { |column| column.enforce_unique? && scan.text_value_taken?(column, cells[column.id.to_s]) }
+                                  .select do |column|
+                                    column.enforce_unique? &&
+                                      scan.text_value_taken?(column, cells[column.id.to_s],
+                                                             except_value_id: edited_value_ids[column.id])
+                                  end
                                   .map(&:id)
     if taken_column_ids.any?
       message = I18n.t('activerecord.errors.models.repository_text_value.attributes.data.not_unique')
@@ -557,6 +568,15 @@ class RepositoryRowsController < ApplicationController
 
   def check_manage_permissions
     render_403 unless can_manage_repository_rows?(@repository)
+  end
+
+  def check_uniqueness_permissions
+    allowed = if params[:repository_row_id].present?
+                can_manage_repository_rows?(@repository)
+              else
+                can_create_repository_rows?(@repository)
+              end
+    render_403 unless allowed
   end
 
   def check_delete_permissions

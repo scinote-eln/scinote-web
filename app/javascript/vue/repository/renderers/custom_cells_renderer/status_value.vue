@@ -14,7 +14,7 @@
         @change="changeValue"
         @close="touch"
       />
-      <MandatoryError :show="params.inSidebar && showError" />
+      <MandatoryError :show="showError" :inline="!!params.inSidebar" />
     </div>
     <div v-else-if="selectedOption">
       <div ref="container" class="flex items-center gap-1">

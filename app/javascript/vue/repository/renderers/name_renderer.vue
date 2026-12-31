@@ -30,7 +30,7 @@
     </template>
     <template v-else>
       <div class="flex w-full">
-        <errorFlyout :error="error" @close="error = null" />
+        <errorFlyout :error="error" @close="errorDismissed = true" />
         <input
         type="text"
         ref="nameInput"
@@ -49,13 +49,16 @@
 </template>
 
 <script>
+/* global GLOBAL_CONSTANTS */
 
-import axios from '../../../packs/custom_axios.js';
 import GeneralDropdown from '../../shared/general_dropdown.vue';
 import errorFlyout from './error_flyout.vue';
+import fetchUniquenessError from '../uniqueness_check.js';
 import {
   repository_repository_row_path
  } from '../../../routes.js';
+
+const UNIQUENESS_CHECK_DELAY = 500;
 
 export default {
   props: {
@@ -76,6 +79,16 @@ export default {
     },
     isValid() {
       return this.rowName.length > 0 && this.rowName.length <= GLOBAL_CONSTANTS.NAME_MAX_LENGTH;
+    },
+    uniqueError() {
+      const result = this.uniqueResult;
+
+      return result && result.value === this.rowName.trim() ? result.message : null;
+    },
+    error() {
+      if (this.errorDismissed) return null;
+
+      return this.validationError || this.uniqueError;
     }
   },
   components: {
@@ -86,10 +99,21 @@ export default {
     return {
       editing: false,
       rowName: this.params.data.name,
-      error: null,
-      rejectedName: null,
+      validationError: null,
+      uniqueResult: null,
+      errorDismissed: false,
       saving: false
     };
+  },
+  watch: {
+    rowName() {
+      this.validationError = null;
+      this.errorDismissed = false;
+      this.scheduleUniquenessCheck();
+    }
+  },
+  beforeUnmount() {
+    this.stopUniquenessCheck();
   },
   methods: {
     startEditing() {
@@ -106,14 +130,33 @@ export default {
       }
     },
     cancelEditing() {
+      this.stopUniquenessCheck();
       this.editing = false;
       this.rowName = this.params.data.name;
-      this.error = null;
-      this.rejectedName = null;
+      this.validationError = null;
+      this.uniqueResult = null;
     },
-    isRejectedName() {
-      return this.rejectedName !== null
-        && this.rowName.trim().toLowerCase() === this.rejectedName.trim().toLowerCase();
+    stopUniquenessCheck() {
+      clearTimeout(this.uniquenessTimer);
+      this.uniquenessRequest = null;
+    },
+    scheduleUniquenessCheck() {
+      this.stopUniquenessCheck();
+
+      const value = this.rowName.trim();
+      const enforceUniqueNames = this.params.colDef?.cellRendererParams?.enforceUniqueNames?.();
+      if (!this.editing || !enforceUniqueNames) return;
+      if (value === '' || value.length > GLOBAL_CONSTANTS.NAME_MAX_LENGTH) return;
+      if (value === this.params.data.name || this.uniqueResult?.value === value) return;
+
+      this.uniquenessTimer = setTimeout(async () => {
+        const request = fetchUniquenessError(this.params.data.repository_id, 'name', value, this.params.data.id);
+        this.uniquenessRequest = request;
+        const message = await request;
+        if (this.uniquenessRequest !== request) return;
+
+        this.uniqueResult = { value, message };
+      }, UNIQUENESS_CHECK_DELAY);
     },
     handleKeydown(event) {
       // Prevent arrow keys from moving the table selection
@@ -134,21 +177,18 @@ export default {
       }
     },
     saveName() {
+      this.errorDismissed = false;
       if (!this.isValid) {
         if (this.rowName.length == 0) {
-          this.error = this.i18n.t('repositories.table.name.errors.is_empty');
+          this.validationError = this.i18n.t('repositories.table.name.errors.is_empty');
         } else if (this.rowName.length > GLOBAL_CONSTANTS.NAME_MAX_LENGTH) {
-          this.error = this.i18n.t('repositories.table.name.errors.too_long', { max_length: GLOBAL_CONSTANTS.NAME_MAX_LENGTH });
+          this.validationError = this.i18n.t('repositories.table.name.errors.too_long', { max_length: GLOBAL_CONSTANTS.NAME_MAX_LENGTH });
         }
         return;
-      } else if (this.isRejectedName()) {
-        this.error = this.i18n.t('repositories.unique_item_names.name_not_unique');
-        return;
-      } else {
-        this.error = null;
-        this.rejectedName = null;
       }
+      if (this.uniqueError) return;
 
+      this.stopUniquenessCheck();
       this.editing = false;
 
       if (this.rowName == this.params.data.name) return;
@@ -166,9 +206,8 @@ export default {
           this.saving = false;
           if (!message) return;
 
-          this.rejectedName = submittedName;
+          this.uniqueResult = { value: submittedName.trim(), message };
           this.rowName = submittedName;
-          this.error = message;
           this.editing = true;
           this.$nextTick(() => {
             this.$refs.nameInput?.focus();

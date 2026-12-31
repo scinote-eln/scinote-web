@@ -925,6 +925,40 @@ describe RepositoryRowsController, type: :controller do
       expect(response).to have_http_status(:forbidden)
     end
 
+    context 'when editing an existing item' do
+      let!(:other_row) do
+        create :repository_row, repository: repository, created_by: user, last_modified_by: user, name: 'Other item'
+      end
+
+      before { RepositoryCell.create_with_value!(other_row, text_column, 'Lot 7', user) }
+
+      it 'ignores the edited item\'s own name and value' do
+        check(repository_row_id: repository_row.id, name: 'existing item', repository_cells: { text_column.id => 'LOT 42' })
+
+        expect(body).to eq({})
+      end
+
+      it 'still reports values taken by other items' do
+        check(repository_row_id: repository_row.id, name: 'Other item', repository_cells: { text_column.id => 'lot 7' })
+
+        expect(body['name']).to eq(['An item with this name already exists'])
+        expect(body['unique_cells']).to eq(text_column.id.to_s => ['An item with this value already exists'])
+      end
+
+      it 'is denied without permission to manage items' do
+        repository.user_assignments.update(user_role: viewer_role)
+        check(repository_row_id: repository_row.id, name: 'Other item')
+
+        expect(response).to have_http_status(:forbidden)
+      end
+
+      it 'does not accept an item from another inventory' do
+        check(repository_row_id: repository_row_two.id, name: 'Other item')
+
+        expect(response).to have_http_status(:not_found)
+      end
+    end
+
     it 'does not check another team\'s inventory' do
       post :check_uniqueness, params: { repository_id: repository_two.id, name: repository_row_two.name }, format: :json
 

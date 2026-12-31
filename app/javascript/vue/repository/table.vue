@@ -70,6 +70,7 @@
         :row="textCellModalObject.row"
         :colDef="textCellModalObject.colDef"
         :errorMessage="textCellModalObject.errorMessage"
+        :uniquenessCheck="textCellUniquenessCheck"
         @updateCell="updateCell"
         @close="textCellModalObject = null"/>
       <StockValueModal
@@ -120,6 +121,7 @@ import DataTable from '../shared/datatable/table.vue';
 import axios from '../../packs/custom_axios.js';
 import ColumnsMixin from './columns_mixin.js';
 import TextCellModal from './modals/text_cell.vue';
+import fetchUniquenessError from './uniqueness_check.js';
 import StockValueModal from './modals/stock_value_modal.vue';
 import ImportRepositoryModal from '../repositories/modals/import/container.vue';
 import AssignToTasksModal from './modals/assign_to_tasks.vue';
@@ -284,6 +286,13 @@ export default {
       if (this.isArchivedView) return this.i18n.t('repositories.archived_columns_locked_tooltip');
 
       return this.i18n.t('repositories.enforce_table_state.locked_tooltip');
+    },
+    textCellUniquenessCheck() {
+      const { row, colDef } = this.textCellModalObject || {};
+      if (!row || !colDef?.cellRendererParams?.enforceUnique) return null;
+
+      const { repositoryId, columnId } = colDef.cellRendererParams;
+      return (value) => fetchUniquenessError(repositoryId, columnId, value, row.id);
     },
     manageColumnsModalProps() {
       return {
