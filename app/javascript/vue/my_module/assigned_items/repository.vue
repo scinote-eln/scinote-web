@@ -406,6 +406,7 @@ export default {
       });
     },
     versionLoaded(data){
+      if (data.id !== this.repositoryVersion.id) this.activeFilter = [];
       this.repositoryVersion = data;
       this.loadRepositoryColumns();
       this.reloadingTable = true;
