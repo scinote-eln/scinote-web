@@ -660,7 +660,8 @@ export default {
     },
     downloadDuplicates() {
       axios.post(export_duplicates_repository_path(this.repositoryId), {
-        header_ids: this.legacyColumnIds(true)
+        header_ids: this.legacyColumnIds(true),
+        order: this.$refs.repositoryTable?.order
       }).then((response) => {
         HelperModule.flashAlertMsg(response.data.message, 'success');
       }).catch((error) => {

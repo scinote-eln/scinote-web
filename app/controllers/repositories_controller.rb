@@ -294,7 +294,7 @@ class RepositoriesController < ApplicationController
   end
 
   def export_duplicates
-    row_ids = @repository.repository_rows.active.where(uniqueness_conflict: true).order(:id).pluck(:id)
+    row_ids = duplicate_row_ids_in_table_order
     if row_ids.any? && params[:header_ids].present?
       RepositoryZipExportJob.perform_later(
         user_id: current_user.id,
@@ -599,6 +599,16 @@ class RepositoriesController < ApplicationController
   end
 
   private
+
+  def duplicate_row_ids_in_table_order
+    list_params = params.permit(order: %i(column dir)).merge(show_duplicates: 'true')
+    Lists::RepositoryRowsService.new(@repository, list_params, user: current_user,
+                                     paginate: false, preload_cells: false, disable_reminders: true)
+                                .call
+                                .where(uniqueness_conflict: true, archived: false)
+                                .order('repository_rows.id')
+                                .map(&:id)
+  end
 
   def load_repository
     repository_id = params[:id] || params[:repository_id]
