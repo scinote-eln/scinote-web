@@ -35,6 +35,24 @@ describe 'Inventory duplicates scan triggers' do
     expect(repository.reload.uniqueness_scan_targets).to eq({})
   end
 
+  it 'removes the Name column from the report when the kept case sensitive setting is saved again' do
+    repository.update_columns(enforce_unique_item_names: true, unique_item_names_case_sensitive: true,
+                              uniqueness_scan_targets: { 'name' => false })
+
+    expect { repository.update!(enforce_unique_item_names: true, unique_item_names_case_sensitive: true) }
+      .to have_enqueued_job(RepositoryUniquenessConflictsScanJob)
+    expect(repository.reload.uniqueness_scan_targets).to eq({})
+  end
+
+  it 'removes a Text column from the report when the kept case sensitive setting is saved again' do
+    column.update!(enforce_unique: true, unique_case_sensitive: true)
+    repository.update_columns(uniqueness_scan_targets: { column.id.to_s => false })
+
+    expect { column.update!(enforce_unique: true, unique_case_sensitive: true) }
+      .to have_enqueued_job(RepositoryUniquenessConflictsScanJob)
+    expect(repository.reload.uniqueness_scan_targets).to eq({})
+  end
+
   it 'removes a deleted Text column from the report and rescans' do
     repository.update_columns(uniqueness_scan_targets: { column.id.to_s => false })
 

@@ -46,8 +46,7 @@ class RepositoryColumn < ApplicationRecord
 
   before_destroy :nulify_stock_consumption
   # Single registration: Rails keeps only the last after_commit per method
-  after_commit :remove_uniqueness_scan_target, on: %i(update destroy),
-                                             if: -> { destroyed? || (uniqueness_settings_changed? && enforce_unique?) }
+  after_commit :remove_uniqueness_scan_target, on: %i(update destroy), if: -> { destroyed? || enforce_unique? }
 
   scope :list_type, -> { where(data_type: 'RepositoryListValue') }
   scope :asset_type, -> { where(data_type: 'RepositoryAssetValue') }

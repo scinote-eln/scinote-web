@@ -34,7 +34,7 @@ class Repository < RepositoryBase
   after_save :unassign_unshared_items, if: :saved_change_to_permission_level
   after_save :unlink_unshared_items, if: -> { saved_change_to_permission_level? && !globally_shared? }
   after_update :sync_unique_name_settings, if: :unique_item_names_settings_changed?
-  after_commit :remove_name_scan_target, on: :update, if: -> { unique_item_names_settings_changed? && enforce_unique_item_names? }
+  after_commit :remove_name_scan_target, on: :update, if: :enforce_unique_item_names?
 
   validates :name,
             presence: true,

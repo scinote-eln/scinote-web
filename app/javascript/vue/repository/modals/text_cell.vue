@@ -96,7 +96,7 @@ export default {
   }),
   watch: {
     errorMessage(newVal) {
-      this.rejectedValue = newVal ? this.textValue.trim().toLowerCase() : null;
+      this.rejectedValue = newVal ? this.textValue.trim() : null;
     },
     textValue() {
       this.scheduleUniquenessCheck();
@@ -119,7 +119,7 @@ export default {
     },
     showUniqueError() {
       return !!this.errorMessage && this.rejectedValue !== null
-        && this.textValue.trim().toLowerCase() === this.rejectedValue;
+        && this.textValue.trim() === this.rejectedValue;
     },
     liveUniqueError() {
       const result = this.liveUniqueResult;
