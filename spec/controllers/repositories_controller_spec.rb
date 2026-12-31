@@ -380,6 +380,20 @@ describe RepositoriesController, type: :controller do
       expect(response).to have_http_status(:success)
     end
 
+    it 'exports the flagged items in the same order as the inventory table' do
+      flagged.update_column(:name, 'Alpha')
+      beta = create :repository_row, repository: repository, created_by: user, last_modified_by: user,
+                                     name: 'Beta', uniqueness_conflict: true
+      expect(RepositoryZipExportJob).to receive(:perform_later)
+        .with(user_id: user.id, file_type: 'xlsx',
+              params: { repository_id: repository.id, row_ids: [beta.id, flagged.id], header_ids: %w(-1 -2) })
+
+      post :export_duplicates, params: { id: repository.id, header_ids: %w(-1 -2), order: { column: 'name', dir: 'desc' } },
+                               format: :json
+
+      expect(response).to have_http_status(:success)
+    end
+
     it 'returns an error when nothing is flagged' do
       flagged.update_column(:uniqueness_conflict, false)
       expect(RepositoryZipExportJob).not_to receive(:perform_later)

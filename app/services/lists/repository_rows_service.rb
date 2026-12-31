@@ -11,8 +11,9 @@ module Lists
     PREDEFINED_COLUMNS = %w(row_id row_name added_on added_by archived_on archived_by assigned relationships updated_on updated_by active_reminders_count).freeze
 
     def initialize(raw_data, params, user: nil, my_module: nil, disable_reminders: false, preload_cells: true,
-                   unassigned_to_task: nil, filter_by_view_mode: false)
+                   unassigned_to_task: nil, filter_by_view_mode: false, paginate: true)
       super(raw_data, params, user: user)
+      @paginate = paginate
       @repository = @raw_data
       @my_module = my_module
       @disable_reminders = disable_reminders
@@ -25,7 +26,7 @@ module Lists
     def call
       fetch_records
       filter_records
-      paginate_records
+      paginate_records if @paginate
       add_extra_fields
       @records
     end
