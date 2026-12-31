@@ -223,6 +223,11 @@ class Extends
     ProjectFolder Asset Step LabelTemplate StorageLocation StorageLocationRepositoryRow Form
   ).freeze
 
+  # Activities without a project are shown to the whole workspace only for these subject types
+  WORKSPACE_LEVEL_ACTIVITY_SUBJECT_TYPES = %w(
+    Team ProjectFolder LabelTemplate StorageLocation StorageLocationRepositoryRow
+  ).freeze
+
   ACTIVITY_SUBJECT_TYPE_API_SERIALIZER_MAP = {
     'Team' => 'Api::V1::TeamSerializer',
     'RepositoryBase' => 'Api::V1::InventorySerializer',

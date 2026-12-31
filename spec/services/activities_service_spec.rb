@@ -74,6 +74,55 @@ describe ActivitiesService do
       expect(load).to include(visible)
     end
 
+    describe 'activities without a project' do
+      let(:hidden_experiment) { create :experiment, project: hidden_project, created_by: other_user }
+      let(:hidden_module) { create :my_module, experiment: hidden_experiment, created_by: other_user }
+      let(:hidden_step) { create :step, protocol: hidden_module.protocols.first, user: other_user }
+      let(:hidden_subjects) do
+        {
+          'Project' => hidden_project,
+          'Experiment' => hidden_experiment,
+          'Report' => create(:report, project: hidden_project, team: team, user: other_user),
+          'Step' => hidden_step,
+          'Asset' => create(:step_asset, step: hidden_step).asset
+        }
+      end
+
+      %w(Team ProjectFolder LabelTemplate StorageLocation StorageLocationRepositoryRow).each do |subject_type|
+        it "shows #{subject_type} activities to every workspace member" do
+          visible = activity(owner: other_user, subject: nil, subject_type: subject_type, subject_id: team.id)
+          expect(visible.project_id).to be_nil
+          expect(load).to include(visible)
+        end
+      end
+
+      %w(Project Experiment Report Step Asset).each do |subject_type|
+        it "hides #{subject_type} activities when the subject is not readable" do
+          hidden = activity(owner: other_user, subject: hidden_subjects.fetch(subject_type))
+          expect(hidden).to have_attributes(subject_type: subject_type, project_id: nil)
+          expect(load).not_to include(hidden)
+        end
+      end
+    end
+
+    it 'has a visibility decision for every activity subject type' do
+      decisions = {
+        workspace_level: Extends::WORKSPACE_LEVEL_ACTIVITY_SUBJECT_TYPES,
+        own_permission_rule: %w(Experiment MyModule ResultBase Protocol Form RepositoryBase RepositoryRow),
+        always_saved_with_project: %w(Project Report),
+        # no current code creates these, old rows without a project stay hidden
+        legacy: %w(Asset Step)
+      }
+
+      expect(decisions.values.flatten).to match_array(Extends::ACTIVITY_SUBJECT_TYPES), <<~MESSAGE
+        Every type in Extends::ACTIVITY_SUBJECT_TYPES needs exactly one visibility decision.
+        Without a decision: #{Extends::ACTIVITY_SUBJECT_TYPES - decisions.values.flatten}
+        If the whole workspace may see its activities, add it to Extends::WORKSPACE_LEVEL_ACTIVITY_SUBJECT_TYPES.
+        Otherwise add a permission rule to ActivitiesService.load_activities, or always save it with a project,
+        and list it in the matching group in this spec.
+      MESSAGE
+    end
+
     it 'includes activities of readable inventories and hides unreadable ones' do
       repository = create :repository, team: team, created_by: user
       create_user_assignment(repository, owner_role, user)
