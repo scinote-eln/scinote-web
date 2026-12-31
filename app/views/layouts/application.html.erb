@@ -29,6 +29,7 @@
     <%= javascript_include_tag 'sidebar_toggle' %>
     <%= stylesheet_link_tag 'application_pack', media: 'all' %>
     <%= stylesheet_link_tag 'application', media: 'all' %>
+    <%= stylesheet_link_tag 'pdf_js_styles' %>
 
 
     <% if MarvinJsService.enabled? && ENV['MARVINJS_API_KEY'] %>
@@ -144,6 +145,7 @@
     <span style="display: none;" data-hook="application-body-end-html"></span>
 
     <%= javascript_include_tag 'prism' %>
+    <%= javascript_include_tag 'pdf_js' %>
     <%= javascript_include_tag "vue_components_repository_item_sidebar" %>
   </body>
 </html>
