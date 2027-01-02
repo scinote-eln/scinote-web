@@ -20,7 +20,7 @@ gem 'view_component'
 # Gems for OAuth2 subsystem
 gem 'doorkeeper'
 gem 'omniauth'
-gem 'omniauth-azure-activedirectory-v2'
+gem 'omniauth-entra-id'
 gem 'omniauth-linkedin-oauth2'
 gem 'omniauth-okta', git: 'https://github.com/scinote-eln/omniauth-okta', branch: 'org_auth_server_support'
 gem 'omniauth_openid_connect'

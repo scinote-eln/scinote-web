@@ -24,7 +24,7 @@ describe OmniAuth::Strategies::CustomAzureActiveDirectory do
 
   it 'has its own provider name and extends the Azure AD v2 strategy' do
     expect(strategy.options.name).to eq 'customazureactivedirectory'
-    expect(described_class.superclass).to eq OmniAuth::Strategies::AzureActivedirectoryV2
+    expect(described_class.superclass).to eq OmniAuth::Strategies::EntraId
   end
 
   it 'registers the camelization for the provider name' do
@@ -65,30 +65,30 @@ describe OmniAuth::Strategies::CustomAzureActiveDirectory do
       allow(strategy).to receive(:access_token).and_return(token)
     end
 
-    it 'merges access token claims with id token claims, id token winning' do
-      stub_tokens(access: jwt('sub' => 'access-sub', 'scp' => 'User.Read'), id: jwt('sub' => 'id-sub', 'email' => 'a@b.c'))
-      expect(strategy.raw_info).to eq('sub' => 'id-sub', 'scp' => 'User.Read', 'email' => 'a@b.c')
+    it 'merges access token claims with id token claims, access token winning' do
+      stub_tokens(access: jwt('sub' => 'access-sub', 'scp' => 'User.Read'), id: jwt('sub' => 'id-sub', 'email' => 'a@b.c', 'aud' => 'client-id'))
+      expect(strategy.raw_info).to eq('aud' => 'client-id', 'sub' => 'access-sub', 'scp' => 'User.Read', 'email' => 'a@b.c')
     end
 
     it 'falls back to the other token when one cannot be decoded' do
-      stub_tokens(access: 'garbage', id: jwt('email' => 'a@b.c'))
-      expect(strategy.raw_info).to eq('email' => 'a@b.c')
+      stub_tokens(access: 'garbage', id: jwt('aud' => 'client-id', 'email' => 'a@b.c'))
+      expect(strategy.raw_info).to eq('aud' => 'client-id', 'email' => 'a@b.c')
     end
 
-    it 'is empty when neither token can be decoded' do
+    it 'raises error when neither token can be decoded' do
       stub_tokens(access: 'garbage', id: 'garbage')
-      expect(strategy.raw_info).to eq({})
+      expect { strategy.raw_info }.to raise_error
     end
 
     it 'memoizes the result' do
-      stub_tokens(access: jwt('a' => 1), id: jwt('b' => 2))
+      stub_tokens(access: jwt('aud' => 'client-id', 'a' => 1), id: jwt('aud' => 'client-id', 'b' => 2))
       first = strategy.raw_info
       expect(strategy).not_to receive(:access_token)
       expect(strategy.raw_info).to equal(first)
     end
 
     it 'feeds the auth hash fields' do
-      stub_tokens(access: jwt('x' => 1), id: jwt('oid' => 'uid-1', 'email' => 'a@b.c', 'name' => 'Ann'))
+      stub_tokens(access: jwt('x' => 1), id: jwt('aud' => 'client-id', 'oid' => 'uid-1', 'email' => 'a@b.c', 'name' => 'Ann'))
       expect(strategy.uid).to eq 'uid-1'
       expect(strategy.info).to include(email: 'a@b.c', name: 'Ann')
     end

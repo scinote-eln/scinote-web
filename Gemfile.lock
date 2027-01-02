@@ -495,7 +495,8 @@ GEM
       logger
       rack (>= 2.2.8)
       rack-protection (>= 2.2.0)
-    omniauth-azure-activedirectory-v2 (2.4.0)
+    omniauth-entra-id (3.1.1)
+      jwt (>= 2.9.2)
       omniauth-oauth2 (~> 1.8)
     omniauth-linkedin-oauth2 (1.0.1)
       omniauth-oauth2
@@ -934,7 +935,7 @@ DEPENDENCIES
   odf-report!
   oj
   omniauth
-  omniauth-azure-activedirectory-v2
+  omniauth-entra-id (~> 3.1)
   omniauth-linkedin-oauth2
   omniauth-okta!
   omniauth-rails_csrf_protection (~> 1.0)
